@@ -155,7 +155,7 @@ const HomePage = ({ config: configProp }: HomePageProps) => {
         return <ImageSlider key="hero" slides={config.hero.slides} />;
       case 'clientLogos':
         return (
-          <ClientLogosSlider key="clientLogos" intro={config.clientLogos} variant="strip" />
+          <ClientLogosSlider key="clientLogos" intro={config.clientLogos} variant="full" />
         );
       case 'sale':
         return <SaleSection key="sale" content={config.sale} />;

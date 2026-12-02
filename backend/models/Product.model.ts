@@ -18,6 +18,9 @@ export interface IProduct extends Document {
   specifications: Record<string, string>;
   /** Per-product display order for specification keys (from drag-and-drop in product editor). */
   specificationOrder?: string[];
+  /** Question → answer FAQ rows (same shape as specifications). */
+  faqs: Record<string, string>;
+  faqOrder?: string[];
   metaTitle?: string;
   metaDescription?: string;
   /** Marketing flags — free_shipping | on_sale | new_arrival | best_seller | customization */
@@ -104,6 +107,14 @@ const productSchema = new Schema<IProduct>(
       default: {},
     },
     specificationOrder: {
+      type: [String],
+      default: [],
+    },
+    faqs: {
+      type: Schema.Types.Mixed,
+      default: {},
+    },
+    faqOrder: {
       type: [String],
       default: [],
     },

@@ -33,6 +33,8 @@ export interface ProductFormData {
   about: string;
   specifications: Record<string, string>;
   specificationOrder?: string[];
+  faqs: Record<string, string>;
+  faqOrder?: string[];
   images: string[];
   imagePublicIds: string[];
   videos: string[];
@@ -116,10 +118,12 @@ const initMediaSlots = (
 
 const isActiveMediaSlot = (slot: MediaSlot) => Boolean(slot.file || slot.url || slot.publicId);
 
-function buildSpecRows(
+type KeyValueRow = { id: string; key: string; value: string };
+
+function buildKeyValueRows(
   specs: Record<string, unknown> | null | undefined,
   productOrder?: string[] | null,
-) {
+): KeyValueRow[] {
   const ordered = orderProductSpecifications(
     (specs ?? {}) as Record<string, string>,
     productOrder,
@@ -149,6 +153,10 @@ const ProductViewModal: React.FC<{ product: any; onClose: () => void }> = ({ pro
   const specs  = orderProductSpecifications(
     (p.specifications || {}) as Record<string, string>,
     Array.isArray(p.specificationOrder) ? p.specificationOrder : undefined,
+  ) as Record<string, unknown>;
+  const faqs = orderProductSpecifications(
+    (p.faqs || {}) as Record<string, string>,
+    Array.isArray(p.faqOrder) ? p.faqOrder : undefined,
   ) as Record<string, unknown>;
   const imgs = resolveProductImages({
     images: p.images,
@@ -367,6 +375,33 @@ const ProductViewModal: React.FC<{ product: any; onClose: () => void }> = ({ pro
                           <p className="text-xs text-gray-500 font-medium uppercase tracking-wide leading-tight">{key}</p>
                           <p className="text-sm text-gray-900 font-semibold mt-0.5 truncate">{String(val || '—')}</p>
                         </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* FAQs */}
+              <div>
+                <h3 className="text-sm font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                  <span className="w-1 h-4 bg-[#E36630] rounded-full inline-block" />
+                  FAQs
+                </h3>
+                {Object.keys(faqs).length === 0 ? (
+                  <div className="flex items-center gap-3 py-5 px-4 bg-gray-50 rounded-xl border border-dashed border-gray-200">
+                    <span className="text-sm text-gray-400">No FAQs added for this product.</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {Object.entries(faqs).map(([question, answer]) => (
+                      <div
+                        key={question}
+                        className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2.5"
+                      >
+                        <p className="text-sm font-semibold text-gray-900">{question}</p>
+                        <p className="mt-1 text-sm text-gray-600 leading-relaxed">
+                          {String(answer || '—')}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -633,6 +668,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
     status:          (product?.status || 'active') as 'active' | 'inactive',
     about:           product?.about           || '',
     specifications:  (product?.specifications || {}) as Record<string, string>,
+    faqs:            (product?.faqs || {}) as Record<string, string>,
     metaTitle:       product?.metaTitle       || '',
     metaDescription: product?.metaDescription || '',
     features:        normalizeFeaturesFromProduct(product),
@@ -641,8 +677,11 @@ const ProductModal: React.FC<ProductModalProps> = ({
   });
 
   // ── Specs ──
-  const [specRows, setSpecRows] = useState<{ id: string; key: string; value: string }[]>(() =>
-    buildSpecRows(product?.specifications as Record<string, unknown>, product?.specificationOrder),
+  const [specRows, setSpecRows] = useState<KeyValueRow[]>(() =>
+    buildKeyValueRows(product?.specifications as Record<string, unknown>, product?.specificationOrder),
+  );
+  const [faqRows, setFaqRows] = useState<KeyValueRow[]>(() =>
+    buildKeyValueRows(product?.faqs as Record<string, unknown>, product?.faqOrder),
   );
 
   // ── UI state ──
@@ -653,6 +692,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
   const [uploadStatus, setUploadStatus] = useState('');
   const [productCategoryFilter,    setProductCategoryFilter]    = useState('');
   const [specDragId, setSpecDragId] = useState<string | null>(null);
+  const [faqDragId, setFaqDragId] = useState<string | null>(null);
 
   // ── Fetch categories (add/edit only) ──
   useEffect(() => {
@@ -677,13 +717,15 @@ const ProductModal: React.FC<ProductModalProps> = ({
       status: (p?.status || 'active') as 'active' | 'inactive',
       about: p?.about ?? '',
       specifications: (p?.specifications || {}) as Record<string, string>,
+      faqs: (p?.faqs || {}) as Record<string, string>,
       metaTitle: p?.metaTitle ?? '',
       metaDescription: p?.metaDescription ?? '',
       features: normalizeFeaturesFromProduct(p),
       brands: normalizeBrandsFromProduct(p),
       isUsed: p ? Boolean(p.isUsed) : defaultIsUsed,
     });
-    setSpecRows(buildSpecRows(p?.specifications as Record<string, unknown>, p?.specificationOrder));
+    setSpecRows(buildKeyValueRows(p?.specifications as Record<string, unknown>, p?.specificationOrder));
+    setFaqRows(buildKeyValueRows(p?.faqs as Record<string, unknown>, p?.faqOrder));
     setImageSlots(initMediaSlots(p?.images || [], p?.imagePublicIds || [], 3, 'image'));
     setVideoSlots(initMediaSlots(p?.videos || [], p?.videoPublicIds || [], 2, 'video'));
     setErrors({});
@@ -738,6 +780,43 @@ const ProductModal: React.FC<ProductModalProps> = ({
       return next;
     });
     setSpecDragId(null);
+  };
+
+  const syncFaqs = (rows: KeyValueRow[]) => {
+    const map: Record<string, string> = {};
+    rows.forEach((r) => {
+      if (r.key.trim()) map[r.key.trim()] = r.value;
+    });
+    setForm((f) => ({ ...f, faqs: map }));
+  };
+  const addFaq = () => setFaqRows((p) => [...p, { id: Date.now().toString(), key: '', value: '' }]);
+  const removeFaq = (id: string) =>
+    setFaqRows((p) => {
+      const u = p.filter((r) => r.id !== id);
+      syncFaqs(u);
+      return u;
+    });
+  const updateFaq = (id: string, field: 'key' | 'value', val: string) =>
+    setFaqRows((p) => {
+      const u = p.map((r) => (r.id === id ? { ...r, [field]: val } : r));
+      syncFaqs(u);
+      return u;
+    });
+  const handleFaqDragStart = (id: string) => setFaqDragId(id);
+  const handleFaqDragOver = (e: React.DragEvent) => e.preventDefault();
+  const handleFaqDrop = (targetId: string) => {
+    if (!faqDragId || faqDragId === targetId) return;
+    setFaqRows((prev) => {
+      const fromIdx = prev.findIndex((r) => r.id === faqDragId);
+      const toIdx = prev.findIndex((r) => r.id === targetId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      syncFaqs(next);
+      return next;
+    });
+    setFaqDragId(null);
   };
 
   // ── Media helpers ──
@@ -856,6 +935,8 @@ const ProductModal: React.FC<ProductModalProps> = ({
         about:           form.about.trim(),
         specifications:  form.specifications,
         specificationOrder: specRows.map((r) => r.key.trim()).filter(Boolean),
+        faqs: form.faqs,
+        faqOrder: faqRows.map((r) => r.key.trim()).filter(Boolean),
         images:          imageResults.map(r => r.url),
         imagePublicIds:  imageResults.map(r => r.publicId),
         videos:          videoResults.map(r => r.url),
@@ -1365,6 +1446,95 @@ const ProductModal: React.FC<ProductModalProps> = ({
                   </div>
                 ))}
                 <p className="text-xs text-gray-400 pt-1">{specRows.length} spec{specRows.length !== 1 ? 's' : ''} added</p>
+              </div>
+            )}
+          </div>
+
+          {/* ── FAQs ── */}
+          <div className="bg-gray-50 p-4 rounded-xl">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-700">Product FAQs</h3>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Add a question for each row; answer is shown on the product page. Drag to reorder.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addFaq}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#E36630] text-white rounded-lg hover:bg-[#cc5a2a] transition-colors"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+                </svg>
+                Add FAQ
+              </button>
+            </div>
+
+            {faqRows.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-7 border-2 border-dashed border-gray-200 rounded-xl bg-white">
+                <p className="text-sm text-gray-400">No FAQs yet</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="grid grid-cols-[28px_1fr_1fr_32px] gap-2 px-1">
+                  <span aria-hidden />
+                  <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Question</span>
+                  <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Answer</span>
+                  <span />
+                </div>
+                {faqRows.map((row) => (
+                  <div
+                    key={row.id}
+                    onDragOver={handleFaqDragOver}
+                    onDrop={() => handleFaqDrop(row.id)}
+                    className={`grid grid-cols-[28px_1fr_1fr_32px] gap-2 items-center bg-white p-2 rounded-lg border border-gray-200 transition-opacity ${
+                      faqDragId === row.id ? 'opacity-50' : ''
+                    }`}
+                  >
+                    <span
+                      draggable
+                      onDragStart={() => handleFaqDragStart(row.id)}
+                      onDragEnd={() => setFaqDragId(null)}
+                      className="flex h-8 w-7 cursor-grab items-center justify-center text-gray-400 active:cursor-grabbing"
+                      title="Drag to reorder"
+                      aria-label="Drag to reorder"
+                    >
+                      <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M7 2a2 2 0 11-.001 4.001A2 2 0 017 2zm0 6a2 2 0 11-.001 4.001A2 2 0 017 8zm0 6a2 2 0 11-.001 4.001A2 2 0 017 14zm6-8a2 2 0 11-.001 4.001A2 2 0 0113 6zm0 2a2 2 0 11-.001 4.001A2 2 0 0113 8zm0 6a2 2 0 11-.001 4.001A2 2 0 0113 14z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      value={row.key}
+                      onChange={(e) => updateFaq(row.id, 'key', e.target.value)}
+                      placeholder="e.g. What warranty is included?"
+                      draggable={false}
+                      className={inputCls(false) + ' text-xs cursor-text'}
+                    />
+                    <textarea
+                      value={row.value}
+                      onChange={(e) => updateFaq(row.id, 'value', e.target.value)}
+                      placeholder="Answer shown on the storefront"
+                      rows={2}
+                      draggable={false}
+                      className={inputCls(false) + ' text-xs cursor-text resize-y min-h-[2.25rem]'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeFaq(row.id)}
+                      draggable={false}
+                      className="w-8 h-8 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+                <p className="text-xs text-gray-400 pt-1">
+                  {faqRows.length} FAQ{faqRows.length !== 1 ? 's' : ''} added
+                </p>
               </div>
             )}
           </div>

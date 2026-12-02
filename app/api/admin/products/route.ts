@@ -181,6 +181,8 @@ export async function POST(req: NextRequest) {
       videoPublicIds,
       specifications,
       specificationOrder,
+      faqs,
+      faqOrder,
       metaTitle,
       metaDescription,
       features,
@@ -231,6 +233,10 @@ export async function POST(req: NextRequest) {
       specifications: specifications ?? {},
       specificationOrder: Array.isArray(specificationOrder)
         ? specificationOrder.map((k: unknown) => String(k).trim()).filter(Boolean)
+        : [],
+      faqs: faqs ?? {},
+      faqOrder: Array.isArray(faqOrder)
+        ? faqOrder.map((k: unknown) => String(k).trim()).filter(Boolean)
         : [],
       metaTitle: metaTitle?.trim() ?? '',
       metaDescription: metaDescription?.trim() ?? '',

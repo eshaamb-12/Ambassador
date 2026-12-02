@@ -30,6 +30,8 @@ export type PublicProductDetail = {
   brands?: unknown;
   specifications: Record<string, string>;
   specificationOrder?: string[];
+  faqs: Record<string, string>;
+  faqOrder?: string[];
   categories: Array<{ title?: string; slug?: string; sortOrder?: number }>;
   features?: string[];
   metaTitle?: string;
@@ -80,6 +82,10 @@ export async function getPublicProductDetail(identifier: string): Promise<GetPub
     (product.specifications as Record<string, string>) ?? {},
     Array.isArray(product.specificationOrder) ? product.specificationOrder : undefined,
   );
+  const faqs = orderProductSpecifications(
+    (product.faqs as Record<string, string>) ?? {},
+    Array.isArray(product.faqOrder) ? product.faqOrder : undefined,
+  );
 
   const detail: PublicProductDetail = {
     _id: productId,
@@ -96,6 +102,8 @@ export async function getPublicProductDetail(identifier: string): Promise<GetPub
     brands: product.brands,
     specifications,
     specificationOrder: Array.isArray(product.specificationOrder) ? product.specificationOrder : undefined,
+    faqs,
+    faqOrder: Array.isArray(product.faqOrder) ? product.faqOrder : undefined,
     categories: (product.categories ?? []) as PublicProductDetail['categories'],
     features: Array.isArray(product.features) ? product.features : [],
     metaTitle: product.metaTitle,

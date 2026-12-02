@@ -2,7 +2,7 @@ import { PRODUCTS_PATH } from '@/lib/siteRoutes';
 import type { HomePageConfig, HomeSectionId } from '@/lib/sitePages.types';
 
 /** Set to true when the home client-logo marquee should show again. */
-export const CLIENT_LOGOS_SLIDER_VISIBLE = false;
+export const CLIENT_LOGOS_SLIDER_VISIBLE = true;
 
 /** Set to true to show the home “Our Track Record” stats section. */
 export const HOME_STATS_SECTION_VISIBLE = false;

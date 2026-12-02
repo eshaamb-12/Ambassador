@@ -26,6 +26,7 @@ import {
   productUrlSegment,
 } from '@/lib/siteRoutes';
 import { orderedSpecificationEntries } from '@/lib/productSpecifications';
+import ProductFaqSection from '@/components/products/ProductFaqSection';
 import { productHasCustomization, productHasListedPrice } from '@/lib/productFeatures';
 import type {
   PublicProductDetail,
@@ -336,6 +337,11 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
     [product?.specifications, product?.specificationOrder],
   );
 
+  const faqEntries = useMemo(
+    () => orderedSpecificationEntries(product?.faqs, product?.faqOrder),
+    [product?.faqs, product?.faqOrder],
+  );
+
   const SPEC_PREVIEW_COUNT = 5;
   const hasMoreSpecs = specificationEntries.length > SPEC_PREVIEW_COUNT;
   const visibleSpecs = showAllSpecs
@@ -490,7 +496,7 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
         </div>
 
         {/* ── Gallery (left) | info + specs + buy (right) ── */}
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 pb-20">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 pb-8 lg:pb-10">
           <div className="w-full shrink-0 lg:w-[42%]">
             <ProductDetailGallery
               productName={product.name}
@@ -620,10 +626,17 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
           </div>
         </div>
 
+        {faqEntries.length > 0 || relatedProducts.length > 0 ? (
+          <hr className="border-gray-200" />
+        ) : null}
+
+        {faqEntries.length > 0 ? (
+          <ProductFaqSection entries={faqEntries} className="w-full max-w-[70%] py-8 lg:py-10" />
+        ) : null}
+
         {relatedProducts.length > 0 ? (
           <>
-            <hr className="border-gray-200" />
-            <section className="py-8" aria-label="Related products">
+            <section className="pb-8 pt-2 lg:pb-10" aria-label="Related products">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-gray-900">Related products</h2>

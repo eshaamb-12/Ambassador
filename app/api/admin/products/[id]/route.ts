@@ -85,6 +85,8 @@ export async function PATCH(
       videoPublicIds,
       specifications,
       specificationOrder,
+      faqs,
+      faqOrder,
       metaTitle,
       metaDescription,
       features,
@@ -141,6 +143,12 @@ export async function PATCH(
     if (specificationOrder !== undefined) {
       product.specificationOrder = Array.isArray(specificationOrder)
         ? specificationOrder.map((k: unknown) => String(k).trim()).filter(Boolean)
+        : [];
+    }
+    if (faqs !== undefined) product.faqs = faqs;
+    if (faqOrder !== undefined) {
+      product.faqOrder = Array.isArray(faqOrder)
+        ? faqOrder.map((k: unknown) => String(k).trim()).filter(Boolean)
         : [];
     }
     if (metaTitle !== undefined) product.metaTitle = metaTitle?.trim() ?? '';

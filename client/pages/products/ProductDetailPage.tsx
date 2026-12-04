@@ -751,13 +751,7 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
                             </svg>
                           ))}
                         </div>
-                        <span className="text-xs text-gray-500">
-                          {new Date(review.date).toLocaleDateString('en-PK', {
-                            day: 'numeric',
-                            month: 'long',
-                            year: 'numeric',
-                          })}
-                        </span>
+                       
                       </div>
                       <p className="mt-2 text-sm leading-relaxed text-gray-700">{review.comment}</p>
                     </div>

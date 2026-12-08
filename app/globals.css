@@ -80,6 +80,9 @@ body {
 .testimonial-track.testimonial-track--smooth-scroll {
   scroll-snap-type: none;
 }
+.testimonial-card--active {
+  transform: scale(1.03);
+}
 .testimonial-card {
   scroll-snap-align: start;
   flex: 0 0

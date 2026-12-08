@@ -72,6 +72,7 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
   const navScrollPendingRef = useRef(false);
   const cancelScrollAnimRef = useRef<(() => void) | null>(null);
   const itemsLen = items.length;
+  const [activeSlide, setActiveSlide] = useState<{ copy: number; index: number } | null>(null);
 
   const loopSlides = useMemo(() => {
     if (itemsLen === 0) return [];
@@ -118,10 +119,6 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
     if (middle) track.scrollLeft = middle.offsetLeft;
   }, [itemsLen]);
 
-  useLayoutEffect(() => {
-    initMiddleScroll();
-  }, [loopSlides, initMiddleScroll]);
-
   useEffect(() => {
     return () => {
       cancelScrollAnimRef.current?.();
@@ -137,24 +134,65 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
     [normalizeInfiniteScroll],
   );
 
-  const scrollByPage = useCallback(
+  const syncActiveFromScroll = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    const cards = track.querySelectorAll<HTMLElement>('[data-testimonial-card]');
+    if (!cards.length) return;
+
+    const trackCenter = track.scrollLeft + track.clientWidth / 2;
+    let bestCard: HTMLElement | undefined;
+    let bestDist = Infinity;
+
+    for (const card of cards) {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(cardCenter - trackCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestCard = card;
+      }
+    }
+
+    if (!bestCard) return;
+    const copy = Number(bestCard.dataset.slideCopy ?? '1');
+    const index = Number(bestCard.dataset.slideIndex ?? '0');
+    if (!Number.isNaN(copy) && !Number.isNaN(index)) {
+      setActiveSlide({ copy, index });
+    }
+  }, []);
+
+  const scrollOneCard = useCallback(
     (dir: -1 | 1) => {
       const track = trackRef.current;
       if (!track || itemsLen <= 1 || navScrollPendingRef.current) return;
 
-      const { step, visible } = getTrackMetrics(track);
-      if (step <= 0) return;
+      const cards = Array.from(track.querySelectorAll<HTMLElement>('[data-testimonial-card]'));
+      if (cards.length < 2) return;
 
-      const maxScroll = track.scrollWidth - track.clientWidth;
-      const remaining = dir === 1 ? maxScroll - track.scrollLeft : track.scrollLeft;
+      const trackCenter = track.scrollLeft + track.clientWidth / 2;
+      let currentIdx = 0;
+      let bestDist = Infinity;
+      cards.forEach((card, i) => {
+        const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+        const dist = Math.abs(cardCenter - trackCenter);
+        if (dist < bestDist) {
+          bestDist = dist;
+          currentIdx = i;
+        }
+      });
 
-      let delta = Math.min(visible * step, Math.max(0, remaining));
-      if (delta < step) {
-        delta = step;
-      }
+      const nextIdx = Math.max(0, Math.min(cards.length - 1, currentIdx + dir));
+      if (nextIdx === currentIdx) return;
 
-      let targetLeft = track.scrollLeft + dir * delta;
-      targetLeft = Math.max(0, Math.min(maxScroll, targetLeft));
+      const targetCard = cards[nextIdx];
+      const targetLeft = Math.max(
+        0,
+        Math.min(
+          track.scrollWidth - track.clientWidth,
+          targetCard.offsetLeft + targetCard.offsetWidth / 2 - track.clientWidth / 2,
+        ),
+      );
 
       cancelScrollAnimRef.current?.();
       navScrollPendingRef.current = true;
@@ -163,10 +201,35 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
       cancelScrollAnimRef.current = animateScrollLeft(track, targetLeft, SCROLL_DURATION_MS, () => {
         cancelScrollAnimRef.current = null;
         finishNavScroll(track);
+        syncActiveFromScroll();
       });
     },
-    [itemsLen, finishNavScroll],
+    [itemsLen, finishNavScroll, syncActiveFromScroll],
   );
+
+  useLayoutEffect(() => {
+    initMiddleScroll();
+    requestAnimationFrame(() => syncActiveFromScroll());
+  }, [loopSlides, initMiddleScroll, syncActiveFromScroll]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    let raf = 0;
+    const onScroll = () => {
+      if (navScrollPendingRef.current) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(syncActiveFromScroll);
+    };
+
+    syncActiveFromScroll();
+    track.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      track.removeEventListener('scroll', onScroll);
+    };
+  }, [loopSlides, syncActiveFromScroll]);
 
   const [trackScrollable, setTrackScrollable] = useState(false);
 
@@ -211,7 +274,7 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
           <>
             <button
               type="button"
-              onClick={() => scrollByPage(-1)}
+              onClick={() => scrollOneCard(-1)}
               aria-label="Previous testimonials"
               className={`${arrowBtnClass} left-2 sm:left-4 md:left-6 lg:left-8`}
               style={{ borderColor: T.navButtonBorder, color: T.navButtonIcon }}
@@ -222,7 +285,7 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
             </button>
             <button
               type="button"
-              onClick={() => scrollByPage(1)}
+              onClick={() => scrollOneCard(1)}
               aria-label="Next testimonials"
               className={`${arrowBtnClass} right-2 sm:right-4 md:right-6 lg:right-8`}
               style={{ borderColor: T.navButtonBorder, color: T.navButtonIcon }}
@@ -243,6 +306,9 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
               key={`loop-${copy}-${index}-${item.name}`}
               item={item}
               isClone={copy !== 1}
+              slideCopy={copy}
+              slideIndex={index}
+              isActive={activeSlide?.copy === copy && activeSlide?.index === index}
             />
           ))}
         </div>

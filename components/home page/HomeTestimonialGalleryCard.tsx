@@ -16,6 +16,9 @@ interface HomeTestimonialGalleryCardProps {
   item: HomeTestimonialItem;
   /** Off-screen loop clones — lazy media only (saves load time). */
   isClone?: boolean;
+  slideCopy?: number;
+  slideIndex?: number;
+  isActive?: boolean;
 }
 
 function VideoLoadingShell({ label }: { label: string }) {
@@ -169,21 +172,39 @@ function TestimonialCardMedia({ item, isClone }: { item: HomeTestimonialItem; is
   );
 }
 
-export default function HomeTestimonialGalleryCard({ item, isClone = false }: HomeTestimonialGalleryCardProps) {
+export default function HomeTestimonialGalleryCard({
+  item,
+  isClone = false,
+  slideCopy = 1,
+  slideIndex = 0,
+  isActive = false,
+}: HomeTestimonialGalleryCardProps) {
   return (
     <div
       data-testimonial-card
-      className="group/card testimonial-card h-auto shrink-0 grow-0 snap-start rounded-xl transition-all duration-300 ease-out hover:-translate-y-0.5 sm:rounded-2xl [box-shadow:var(--testimonial-card-shadow)] hover:[box-shadow:var(--testimonial-card-shadow-hover)]"
+      data-slide-copy={slideCopy}
+      data-slide-index={slideIndex}
+      className={`group/card testimonial-card h-auto shrink-0 grow-0 snap-start rounded-xl transition-all duration-300 ease-out sm:rounded-2xl ${
+        isActive
+          ? 'testimonial-card--active z-10 [box-shadow:var(--testimonial-card-shadow-active)]'
+          : 'testimonial-card--idle [box-shadow:var(--testimonial-card-shadow)] hover:-translate-y-0.5 hover:[box-shadow:var(--testimonial-card-shadow-hover)]'
+      }`}
       style={
         {
           '--testimonial-card-shadow': T.cardShadow,
           '--testimonial-card-shadow-hover': T.cardShadowHover,
+          '--testimonial-card-shadow-active':
+            '0 16px 36px -8px rgba(227, 102, 48, 0.28), 0 8px 20px -6px rgba(15, 76, 105, 0.18)',
         } as CSSProperties
       }
     >
       <article
-        className="testimonial-card-inner overflow-hidden rounded-xl border bg-white transition-colors duration-300 group-hover/card:border-[#0F4C69]/25 sm:rounded-2xl"
-        style={{ borderColor: T.cardBorder }}
+        className={`testimonial-card-inner overflow-hidden rounded-xl border bg-white transition-colors duration-300 sm:rounded-2xl ${
+          isActive
+            ? 'border-[#E36630] ring-2 ring-[#E36630]/25'
+            : 'group-hover/card:border-[#0F4C69]/25'
+        }`}
+        style={isActive ? undefined : { borderColor: T.cardBorder }}
       >
         <div className="testimonial-card-media overflow-hidden">
           <div
@@ -202,7 +223,9 @@ export default function HomeTestimonialGalleryCard({ item, isClone = false }: Ho
           <p className="mt-1 line-clamp-2 text-[8px] font-semibold uppercase leading-snug tracking-wide text-[#0F4C69]/80 sm:text-[9px]">
             {item.profession}
           </p>
-          <div className="mt-1.5 h-0.5 w-7 rounded-full bg-[#E36630]" />
+          <div
+            className={`mt-1.5 h-0.5 rounded-full bg-[#E36630] transition-all duration-300 ${isActive ? 'w-10' : 'w-7'}`}
+          />
         </div>
       </article>
     </div>

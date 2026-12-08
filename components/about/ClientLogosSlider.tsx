@@ -90,26 +90,29 @@ interface LogoCardProps {
 }
 
 const LogoCard = ({ logo }: LogoCardProps) => (
-  <div className="flex min-w-0 flex-1 items-center justify-center px-0.5 sm:px-1">
-    <Image
-      src={logo.logo}
-      alt={logo.name}
-      width={400}
-      height={160}
+  <div className="flex w-full min-w-0 items-center justify-center px-0.5 sm:px-1">
+    <div
       className="
-        h-auto w-full max-h-11 max-w-[6rem] object-contain object-center
-        sm:max-h-14 sm:max-w-[7.5rem]
-        md:max-h-16 md:max-w-[9rem]
-        lg:max-h-[4.25rem] lg:max-w-[10.5rem]
-        xl:max-h-20 xl:max-w-[12rem]
-        transition-transform duration-300 hover:scale-[1.04]
+        relative h-12 w-full max-w-[5.75rem]
+        sm:h-14 sm:max-w-[6.75rem]
+        md:h-16 md:max-w-[8rem]
+        lg:h-[4.75rem] lg:max-w-[9.5rem]
+        xl:h-[5.75rem] xl:max-w-[11.5rem]
+        2xl:h-24 2xl:max-w-[13rem]
       "
-      sizes="(max-width: 640px) 96px, (max-width: 1024px) 144px, 192px"
-      draggable={false}
-      onError={(e) => {
-        (e.target as HTMLImageElement).src = `https://placehold.co/160x64/EBF0F4/0F4C69?text=${logo.id}`;
-      }}
-    />
+    >
+      <Image
+        src={logo.logo}
+        alt={logo.name}
+        fill
+        className="object-contain object-center p-0.5 transition-transform duration-300 hover:scale-[1.05]"
+        sizes="(max-width: 768px) 88px, (max-width: 1280px) 120px, 160px"
+        draggable={false}
+        onError={(e) => {
+          (e.target as HTMLImageElement).src = `https://placehold.co/160x64/FFFFFF/0F4C69?text=${logo.id}`;
+        }}
+      />
+    </div>
   </div>
 );
 
@@ -142,13 +145,16 @@ const ClientLogosSlider = ({
         </div>
       ) : null}
 
-      <div className="flex w-full flex-col gap-6 sm:gap-8 md:gap-10 lg:gap-12">
+      <div className="flex w-full flex-col gap-7 sm:gap-9 md:gap-11 lg:gap-14">
         {logoRows.map((row, rowIndex) => (
           <div
             key={`logo-row-${rowIndex}`}
-            className="w-full overflow-x-auto px-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible sm:px-6 md:px-10 lg:px-14 xl:px-16 [&::-webkit-scrollbar]:hidden"
+            className="w-full overflow-x-auto px-3 [-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible sm:px-6 md:px-10 lg:px-12 xl:px-14 2xl:px-16 [&::-webkit-scrollbar]:hidden"
           >
-            <div className="mx-auto flex w-full min-w-[640px] max-w-[100rem] flex-nowrap items-center justify-between gap-2 sm:min-w-0 sm:gap-3 md:gap-4 lg:gap-5">
+            <div
+              className="mx-auto grid w-full max-w-[112rem] items-center gap-x-1.5 sm:gap-x-2 md:gap-x-3 lg:gap-x-4"
+              style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
+            >
               {row.map((item) => (
                 <LogoCard key={item.id} logo={item} />
               ))}

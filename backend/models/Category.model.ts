@@ -8,6 +8,8 @@ export interface ICategory extends Document {
   status: 'active' | 'inactive';
   metaTitle?: string;
   sortOrder: number;
+  /** Manual product sequence on category pages (storefront default sort). */
+  productOrder: mongoose.Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +53,10 @@ const categorySchema = new Schema<ICategory>(
       type: Number,
       default: 0,
       min: 0,
+    },
+    productOrder: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Product' }],
+      default: [],
     },
   },
   { timestamps: true }

@@ -152,6 +152,9 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
   const [exportScope, setExportScope] = useState<ExportScope>('all');
   const [selectedIds,   setSelectedIds]   = useState<string[]>([]);
   const [currentPage,   setCurrentPage]   = useState(1);
+  const [dragId,        setDragId]        = useState<string | null>(null);
+  const [orderDirty,    setOrderDirty]    = useState(false);
+  const [savingOrder,   setSavingOrder]   = useState(false);
 
   // Modal
   const [modalMode,       setModalMode]       = useState<'add' | 'edit' | 'view' | null>(null);
@@ -165,9 +168,30 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
 
   // ── Fetch products (server-side paginated + filtered) ──────────────────────
 
+  const canReorderProducts =
+    filterCat !== 'all' &&
+    searchTerm.length < 2 &&
+    filterStatus === 'all' &&
+    filterStock === 'all' &&
+    filterBrand === 'all';
+
   const fetchProducts = useCallback(async (page = 1) => {
     setLoading(true);
     try {
+      if (canReorderProducts) {
+        const params = new URLSearchParams({ productType: catalogUi.productType });
+        const res = await fetch(`/api/admin/categories/${filterCat}/product-order?${params}`, {
+          credentials: 'include',
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        setProducts(data.data.products ?? []);
+        setTotal(data.data.products?.length ?? 0);
+        setTotalPages(1);
+        setOrderDirty(false);
+        return;
+      }
+
       const params = new URLSearchParams();
       params.set('page',  String(page));
       params.set('limit', String(ADMIN_PAGE_SIZE));
@@ -192,7 +216,7 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, filterCat, filterStatus, filterStock, filterBrand, catalogUi.productType]);
+  }, [searchTerm, filterCat, filterStatus, filterStock, filterBrand, catalogUi.productType, canReorderProducts]);
 
   useEffect(() => {
     const timer = setTimeout(() => setSearchTerm(searchInput.trim()), 300);
@@ -209,7 +233,60 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
 
   // Re-fetch when page or filters change; reset to page 1 on filter change
   useEffect(() => { setCurrentPage(1); }, [searchTerm, filterCat, filterStatus, filterStock, filterBrand]);
-  useEffect(() => { fetchProducts(currentPage); }, [currentPage, fetchProducts]);
+  useEffect(() => {
+    fetchProducts(canReorderProducts ? 1 : currentPage);
+  }, [currentPage, fetchProducts, canReorderProducts]);
+
+  const handleProductDragStart = (id: string) => {
+    if (!canReorderProducts || savingOrder) return;
+    setDragId(id);
+  };
+
+  const handleProductDragOver = (e: React.DragEvent) => {
+    if (!canReorderProducts || savingOrder) return;
+    e.preventDefault();
+  };
+
+  const handleProductDrop = (targetId: string) => {
+    if (!canReorderProducts || !dragId || dragId === targetId || savingOrder) return;
+
+    const fromIdx = products.findIndex((p) => p._id === dragId);
+    const toIdx = products.findIndex((p) => p._id === targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const next = [...products];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+
+    setProducts(next);
+    setDragId(null);
+    setOrderDirty(true);
+  };
+
+  const saveProductOrder = async () => {
+    if (!canReorderProducts || !orderDirty || savingOrder || products.length === 0) return;
+
+    setSavingOrder(true);
+    try {
+      const res = await fetch(`/api/admin/categories/${filterCat}/product-order`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productType: catalogUi.productType,
+          orderedProductIds: products.map((p) => p._id),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      setOrderDirty(false);
+      showSuccess('Product order saved.');
+    } catch (err) {
+      showError((err as Error).message || 'Failed to save product order.');
+    } finally {
+      setSavingOrder(false);
+    }
+  };
 
   // ── CRUD handlers ──────────────────────────────────────────────────────────
 
@@ -456,6 +533,17 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
               Search looks in all categories while you type. Clear the search box to use the category filter again.
             </p>
           )}
+          {canReorderProducts && (
+            <p className="text-xs text-[#0F4C69]">
+              Drag rows in the table, then click Save order. Set filters to All (status, stock, brand) or choose All
+              Categories to disable reordering.
+            </p>
+          )}
+          {filterCat !== 'all' && searchTerm.length < 2 && !canReorderProducts && (
+            <p className="text-xs text-gray-500">
+              Set status, stock, and brand filters to All to drag and reorder products in this category.
+            </p>
+          )}
 
           <div className="space-y-4 border-t border-gray-100 pt-4">
             <div>
@@ -553,7 +641,6 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
           </div>
         </div>
 
-        {/* Table */}
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -564,11 +651,25 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
                 </p>
               )}
             </div>
-            <span className="text-xs text-gray-400 font-medium">
-              {total > 0
-                ? `${(currentPage - 1) * ADMIN_PAGE_SIZE + 1}–${Math.min(currentPage * ADMIN_PAGE_SIZE, total)} of ${total}`
-                : '0 products'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {canReorderProducts && (
+                <button
+                  type="button"
+                  onClick={saveProductOrder}
+                  disabled={!orderDirty || savingOrder || loading}
+                  className="inline-flex items-center justify-center rounded-lg bg-[#0F4C69] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0d3f59] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingOrder ? 'Saving…' : 'Save order'}
+                </button>
+              )}
+              <span className="text-xs text-gray-400 font-medium">
+                {canReorderProducts
+                  ? `${total} product${total !== 1 ? 's' : ''}`
+                  : total > 0
+                    ? `${(currentPage - 1) * ADMIN_PAGE_SIZE + 1}–${Math.min(currentPage * ADMIN_PAGE_SIZE, total)} of ${total}`
+                    : '0 products'}
+              </span>
+            </div>
           </div>
 
           {loading ? (
@@ -585,6 +686,9 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500 tracking-wider">
                   <tr>
+                    {canReorderProducts && (
+                      <th className="w-10 px-3 py-3 text-left" aria-label="Reorder" />
+                    )}
                     <th className="w-12 px-4 py-3 text-left">
                       <input
                         type="checkbox"
@@ -611,7 +715,26 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {paginated.map(product => (
-                    <tr key={product._id} className={`hover:bg-gray-50 transition-colors ${selectedIds.includes(product._id) ? 'bg-[#0F4C69]/5' : ''}`}>
+                    <tr
+                      key={product._id}
+                      draggable={canReorderProducts && !savingOrder}
+                      onDragStart={() => handleProductDragStart(product._id)}
+                      onDragOver={handleProductDragOver}
+                      onDrop={() => handleProductDrop(product._id)}
+                      onDragEnd={() => setDragId(null)}
+                      className={`hover:bg-gray-50 transition-colors ${selectedIds.includes(product._id) ? 'bg-[#0F4C69]/5' : ''} ${
+                        dragId === product._id ? 'opacity-50' : ''
+                      } ${canReorderProducts ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                    >
+                      {canReorderProducts && (
+                        <td className="px-3 py-4 text-gray-400">
+                          <span className="inline-flex" title="Drag to reorder" aria-hidden>
+                            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                              <path d="M7 2a2 2 0 11-.001 4.001A2 2 0 017 2zm0 6a2 2 0 11-.001 4.001A2 2 0 017 8zm0 6a2 2 0 11-.001 4.001A2 2 0 017 14zm6-8a2 2 0 11-.001 4.001A2 2 0 0113 6zm0 2a2 2 0 11-.001 4.001A2 2 0 0113 8zm0 6a2 2 0 11-.001 4.001A2 2 0 0113 14z" />
+                            </svg>
+                          </span>
+                        </td>
+                      )}
 
                       {/* Select */}
                       <td className="px-4 py-4">
@@ -795,7 +918,7 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
         </div>
 
         {/* Pagination */}
-        {!loading && totalPages > 1 && (() => {
+        {!canReorderProducts && !loading && totalPages > 1 && (() => {
           const getPages = (): (number | '…')[] => {
             if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
             const pages: (number | '…')[] = [1];

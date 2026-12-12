@@ -184,18 +184,28 @@ export async function queryPublicProducts(input: PublicProductsQuery): Promise<P
     } else {
       filter.name = nameCondition.name;
     }
-  } else if (categoryTitle) {
+  }
+
+  let categoryProductOrder: mongoose.Types.ObjectId[] | null = null;
+  if (!search && categoryTitle) {
     const cats = await Category.find({
       title: new RegExp(`^${escapeRegex(categoryTitle)}$`, 'i'),
       $nor: [{ status: { $regex: /^inactive$/i } }],
     })
-      .select('_id')
+      .select('_id productOrder')
       .lean();
 
     if (!cats.length) {
       return { data: [], total: 0, page, totalPages: 0 };
     }
     filter.categories = { $in: cats.map((c) => c._id) };
+
+    if (cats.length === 1) {
+      const raw = (cats[0] as { productOrder?: unknown }).productOrder;
+      if (Array.isArray(raw) && raw.length > 0) {
+        categoryProductOrder = raw.map((id) => new mongoose.Types.ObjectId(String(id)));
+      }
+    }
   }
 
   if (minPrice > 0 || maxPrice > 0) {
@@ -238,7 +248,28 @@ export async function queryPublicProducts(input: PublicProductsQuery): Promise<P
   const countPromise = Product.countDocuments(filter);
   let productsPromise: Promise<Record<string, unknown>[]>;
 
-  if (sortBy === 'random') {
+  if (categoryProductOrder && sortBy === 'random') {
+    const orderIds = categoryProductOrder;
+    productsPromise = Product.aggregate([
+      { $match: filter },
+      {
+        $addFields: {
+          _categorySort: {
+            $let: {
+              vars: { idx: { $indexOfArray: [orderIds, '$_id'] } },
+              in: {
+                $cond: [{ $gte: ['$$idx', 0] }, '$$idx', orderIds.length + 1],
+              },
+            },
+          },
+        },
+      },
+      { $sort: { _categorySort: 1, createdAt: -1 } },
+      { $skip: skip },
+      { $limit: limit },
+      ...AGG_CATEGORY_LOOKUP,
+    ]);
+  } else if (sortBy === 'random') {
     const seed = Number.isFinite(input.seed) ? Number(input.seed) : 1;
 
     productsPromise = Product.aggregate([

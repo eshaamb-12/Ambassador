@@ -1,6 +1,13 @@
 import crypto from 'crypto';
+import dns from 'dns';
 import type { NextRequest } from 'next/server';
 import { absoluteUrl } from '@/lib/siteUrl';
+
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
+
+type AlfalahHashField = readonly [field: string, value: string];
 
 /** Parse Alfalah listener/return POST body (form or JSON). */
 export async function parseAlfalahCallbackBody(req: NextRequest): Promise<Record<string, string>> {
@@ -87,8 +94,11 @@ export function loadAlfaConfig(strict = true): AlfaConfig | null {
     merchantPassword: process.env.ALFA_MERCHANT_PASSWORD?.trim() ?? '',
     key1: process.env.ALFA_KEY1?.trim() ?? '',
     key2: process.env.ALFA_KEY2?.trim() ?? '',
-    sandbox: process.env.ALFA_SANDBOX !== 'false',
+    sandbox: process.env.ALFA_SANDBOX?.trim().toLowerCase() === 'true',
   };
+
+  config.merchantHash = normalizeAlfalahSecret(config.merchantHash);
+  config.merchantPassword = normalizeAlfalahSecret(config.merchantPassword);
 
   const missing = (
     [
@@ -114,6 +124,13 @@ export function loadAlfaConfig(strict = true): AlfaConfig | null {
   }
 
   return config;
+}
+
+/** Base64 secrets in .env must be quoted; some hosts turn unquoted `+` into spaces. */
+function normalizeAlfalahSecret(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed.includes(' ') || trimmed.includes('+')) return trimmed;
+  return trimmed.replace(/ /g, '+');
 }
 
 function alfaBaseUrl(sandbox: boolean): string {
@@ -160,36 +177,57 @@ export function alfaListenerUrl(): string {
   return resolveAlfalahListenerUrl();
 }
 
-/** AES-128-CBC encryption per Alfalah APG specification. */
-export function encryptAlfaRequest(
-  data: Record<string, string | number>,
+/** Build `key=value&...` in Alfalah portal field order (order affects the AES hash). */
+export function buildAlfalahHashPlaintext(fields: AlfalahHashField[]): string {
+  return fields.map(([key, value]) => `${key}=${value}`).join('&');
+}
+
+/** AES-128-CBC encryption per Alfalah APG specification (matches portal CryptoJS sample). */
+export function encryptAlfalahHash(
+  fields: AlfalahHashField[],
   key1: string,
   key2: string,
 ): string {
-  const parts: string[] = [];
-  for (const [key, value] of Object.entries(data)) {
-    parts.push(`${key}=${value}`);
-  }
-  const plaintext = parts.join('&');
-
+  const plaintext = buildAlfalahHashPlaintext(fields);
   const key = Buffer.from(key1, 'utf8');
   const iv = Buffer.from(key2, 'utf8');
+  if (key.length !== 16 || iv.length !== 16) {
+    throw new AlfaPaymentError('ALFA_KEY1 and ALFA_KEY2 must each be 16 characters for AES-128.');
+  }
 
   const cipher = crypto.createCipheriv('aes-128-cbc', key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   return encrypted.toString('base64');
 }
 
+/** @deprecated Use encryptAlfalahHash with ordered fields. */
+export function encryptAlfaRequest(
+  data: Record<string, string | number>,
+  key1: string,
+  key2: string,
+): string {
+  const fields: AlfalahHashField[] = Object.entries(data).map(([key, value]) => [key, String(value)]);
+  return encryptAlfalahHash(fields, key1, key2);
+}
+
 async function alfaHttpPost(url: string, data: Record<string, string>): Promise<string> {
   const body = new URLSearchParams(data).toString();
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-    cache: 'no-store',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(20_000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(25_000),
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new AlfaPaymentError(
+      `Could not reach Alfalah (${detail}). Live payments need ALFA_SANDBOX=false and outbound HTTPS to payments.bankalfalah.com.`,
+    );
+  }
 
   const text = await res.text();
 
@@ -235,20 +273,25 @@ export async function alfaHandshake(params: {
   const config = loadAlfaConfig(true)!;
   const returnUrl = params.returnUrl ?? resolveAlfalahReturnUrl(params.req);
 
-  const post: Record<string, string> = {
-    // 0 = server API returns JSON AuthToken; 1 = browser form redirect (portal test page only).
-    HS_IsRedirectionRequest: '0',
-    HS_ChannelId: ALFA_CHANNEL_ID,
-    HS_MerchantId: config.merchantId,
-    HS_StoreId: config.storeId,
-    HS_ReturnURL: returnUrl,
-    HS_MerchantHash: config.merchantHash,
-    HS_MerchantUsername: config.merchantUsername,
-    HS_MerchantPassword: config.merchantPassword,
-    HS_TransactionReferenceNumber: params.orderRef,
-  };
+  // Field order must match Alfalah Integration → Page Redirection HTML form ($("#HandshakeForm :input")).
+  const handshakeHashFields: AlfalahHashField[] = [
+    ['HS_RequestHash', ''],
+    ['HS_IsRedirectionRequest', '0'],
+    ['HS_ChannelId', ALFA_CHANNEL_ID],
+    ['HS_ReturnURL', returnUrl],
+    ['HS_MerchantId', config.merchantId],
+    ['HS_StoreId', config.storeId],
+    ['HS_MerchantHash', config.merchantHash],
+    ['HS_MerchantUsername', config.merchantUsername],
+    ['HS_MerchantPassword', config.merchantPassword],
+    ['HS_TransactionReferenceNumber', params.orderRef],
+  ];
 
-  const requestHash = encryptAlfaRequest(post, config.key1, config.key2);
+  const requestHash = encryptAlfalahHash(handshakeHashFields, config.key1, config.key2);
+
+  const post: Record<string, string> = Object.fromEntries(
+    handshakeHashFields.filter(([key]) => key !== 'HS_RequestHash'),
+  );
   post.HS_RequestHash = requestHash;
 
   const url = `${alfaBaseUrl(config.sandbox)}/HS/HS/HS`;
@@ -310,26 +353,28 @@ export function buildAlfaSsoFields(params: {
 }): { actionUrl: string; fields: Record<string, string> } {
   const config = loadAlfaConfig(true)!;
 
-  const post: Record<string, string> = {
-    AuthToken: params.handshake.authToken,
-    RequestHash: params.handshake.requestHash,
-    ChannelId: ALFA_CHANNEL_ID,
-    Currency: params.currency ?? 'PKR',
-    ReturnURL: params.handshake.returnUrl,
-    MerchantId: config.merchantId,
-    StoreId: config.storeId,
-    MerchantHash: config.merchantHash,
-    MerchantUsername: config.merchantUsername,
-    MerchantPassword: config.merchantPassword,
-    TransactionTypeId: ALFA_TRANSACTION_TYPE_CARD,
-    TransactionReferenceNumber: params.orderRef,
-    TransactionAmount: String(params.amount),
-  };
+  const ssoHashFields: AlfalahHashField[] = [
+    ['AuthToken', params.handshake.authToken],
+    ['RequestHash', ''],
+    ['ChannelId', ALFA_CHANNEL_ID],
+    ['Currency', params.currency ?? 'PKR'],
+    ['IsBIN', '0'],
+    ['ReturnURL', params.handshake.returnUrl],
+    ['MerchantId', config.merchantId],
+    ['StoreId', config.storeId],
+    ['MerchantHash', config.merchantHash],
+    ['MerchantUsername', config.merchantUsername],
+    ['MerchantPassword', config.merchantPassword],
+    ['TransactionTypeId', ALFA_TRANSACTION_TYPE_CARD],
+    ['TransactionReferenceNumber', params.orderRef],
+    ['TransactionAmount', String(params.amount)],
+  ];
+  if (params.email) ssoHashFields.push(['EmailAddress', params.email]);
+  if (params.phone) ssoHashFields.push(['MobileNumber', params.phone]);
 
-  if (params.email) post.EmailAddress = params.email;
-  if (params.phone) post.MobileNumber = params.phone;
-
-  post.RequestHash = encryptAlfaRequest(post, config.key1, config.key2);
+  const requestHash = encryptAlfalahHash(ssoHashFields, config.key1, config.key2);
+  const post: Record<string, string> = Object.fromEntries(ssoHashFields.filter(([key]) => key !== 'RequestHash'));
+  post.RequestHash = requestHash;
 
   return {
     actionUrl: `${alfaBaseUrl(config.sandbox)}/SSO/SSO/SSO`,

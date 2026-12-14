@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  AlfaPaymentError,
   alfaHandshake,
   buildAlfaSsoFields,
   isAlfaConfigured,
@@ -63,10 +64,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const [checkout, handshake] = await Promise.all([
-      prepareCheckoutForPayment(req, paymentData),
-      alfaHandshake({ orderRef: paymentData.orderId, req }),
-    ]);
+    const checkout = await prepareCheckoutForPayment(req, paymentData);
+    const handshake = await alfaHandshake({ orderRef: paymentData.orderId, req });
 
     if (checkout.alreadyPaid) {
       return NextResponse.json({
@@ -101,6 +100,16 @@ export async function POST(req: NextRequest) {
           message: err.message,
         },
         { status: 400 },
+      );
+    }
+    if (err instanceof AlfaPaymentError) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'GATEWAY_ERROR',
+          message: err.message,
+        },
+        { status: 502 },
       );
     }
     const message = err instanceof Error ? err.message : 'Payment initialization failed.';

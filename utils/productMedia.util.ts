@@ -1,3 +1,10 @@
+import {
+  getYouTubeVideoId,
+  normalizeProductVideoLink,
+  productVideoThumbnailUrl,
+  youTubeThumbnailUrl,
+} from '@/lib/galleryVideo.util';
+
 /** Default product image when none available or load fails. */
 export const PRODUCT_PLACEHOLDER = '/Images/installed.webp';
 
@@ -92,7 +99,10 @@ function resolveMediaSlots(
   const out: string[] = [];
 
   for (let i = 0; i < slotCount; i++) {
-    const fromUrl = normalizeMediaUrl(urlArr[i]);
+    const fromUrl =
+      resourceType === 'video'
+        ? normalizeProductVideoLink(String(urlArr[i] ?? '')) || normalizeMediaUrl(urlArr[i])
+        : normalizeMediaUrl(urlArr[i]);
     const fromPid = cloudinaryUrlFromPublicId(pidArr[i], resourceType, cloudName);
     let chosen = fromUrl || fromPid;
     if (!chosen) continue;
@@ -156,19 +166,6 @@ export function isNextImageSupportedUrl(src: string): boolean {
   }
 }
 
-function youtubeVideoId(url: string): string | null {
-  const u = url.trim();
-  const watch = u.match(/[?&]v=([^&]+)/);
-  if (watch?.[1]) return watch[1];
-  const short = u.match(/youtu\.be\/([^?&]+)/);
-  if (short?.[1]) return short[1];
-  const embed = u.match(/youtube\.com\/embed\/([^?&]+)/);
-  if (embed?.[1]) return embed[1];
-  const shorts = u.match(/youtube\.com\/shorts\/([^?&]+)/);
-  if (shorts?.[1]) return shorts[1];
-  return null;
-}
-
 function isCloudinaryTransformSegment(segment: string): boolean {
   if (!segment || segment.includes('.')) return false;
   if (/^v\d+$/.test(segment)) return true;
@@ -181,8 +178,11 @@ export function cloudinaryVideoThumbnail(videoUrl: string): string {
   const url = normalizeMediaUrl(videoUrl);
   if (!url) return PRODUCT_PLACEHOLDER;
 
-  const ytId = youtubeVideoId(url);
-  if (ytId) return `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+  const socialThumb = productVideoThumbnailUrl(url);
+  if (socialThumb) return socialThumb;
+
+  const ytId = getYouTubeVideoId(url);
+  if (ytId) return youTubeThumbnailUrl(ytId);
 
   if (!url.includes('res.cloudinary.com') || !url.includes('/video/upload/')) {
     return PRODUCT_PLACEHOLDER;

@@ -22,6 +22,7 @@ import {
 } from '@/backend/lib/adminProductSearch';
 import { parseWeightKg } from '@/lib/shippingQuote';
 import { revalidateStorefrontProduct } from '@/lib/server/revalidateStorefrontProduct';
+import { sanitizeProductVideosPayload } from '@/backend/lib/sanitizeProductVideos';
 import mongoose from 'mongoose';
 
 const FUZZY_CANDIDATE_CAP = 4000;
@@ -217,6 +218,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const sanitizedVideos = sanitizeProductVideosPayload(videos, videoPublicIds);
+
     const product = await Product.create({
       name: name.trim(),
       categories: toObjectIdArray(categoryIds),
@@ -228,8 +231,8 @@ export async function POST(req: NextRequest) {
       about: about?.trim() ?? '',
       images: images ?? [],
       imagePublicIds: imagePublicIds ?? [],
-      videos: videos ?? [],
-      videoPublicIds: videoPublicIds ?? [],
+      videos: sanitizedVideos.videos,
+      videoPublicIds: sanitizedVideos.videoPublicIds,
       specifications: specifications ?? {},
       specificationOrder: Array.isArray(specificationOrder)
         ? specificationOrder.map((k: unknown) => String(k).trim()).filter(Boolean)

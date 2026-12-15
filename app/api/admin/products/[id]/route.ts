@@ -19,6 +19,7 @@ import { productPricingFromBody } from '@/backend/lib/productPriceRules';
 import { requireAdmin, requireFullAdmin, rejectManagerStatusChange } from '@/backend/lib/adminAuth';
 import { parseWeightKg } from '@/lib/shippingQuote';
 import { revalidateStorefrontProduct } from '@/lib/server/revalidateStorefrontProduct';
+import { sanitizeProductVideosPayload } from '@/backend/lib/sanitizeProductVideos';
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -167,14 +168,15 @@ export async function PATCH(
     }
 
     if (videos !== undefined) {
+      const sanitizedVideos = sanitizeProductVideosPayload(videos, videoPublicIds);
       const oldIds: string[] = product.videoPublicIds ?? [];
-      const newIds: string[] = videoPublicIds ?? [];
+      const newIds: string[] = sanitizedVideos.videoPublicIds;
       const removed = oldIds.filter((pid) => pid && !newIds.includes(pid));
       await Promise.allSettled(
         removed.map((pid) => cloudinary.uploader.destroy(pid, { resource_type: 'video' }))
       );
-      product.videos = videos;
-      product.videoPublicIds = newIds;
+      product.videos = sanitizedVideos.videos;
+      product.videoPublicIds = sanitizedVideos.videoPublicIds;
     }
 
     await product.save();

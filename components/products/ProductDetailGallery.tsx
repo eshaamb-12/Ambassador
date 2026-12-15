@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ProductMediaImage from '@/components/products/ProductMediaImage';
+import ProductVideoPlayer from '@/components/products/ProductVideoPlayer';
 import {
   buildProductMediaItems,
   cloudinaryVideoThumbnail,
@@ -131,15 +132,12 @@ export default function ProductDetailGallery({
               )}
             </>
           ) : currentMedia?.kind === 'video' ? (
-            <video
+            <ProductVideoPlayer
               key={currentMedia.src}
               src={currentMedia.src}
-              controls
-              playsInline
-              className="h-full w-full bg-[#E5E5E5] object-contain"
-            >
-              Your browser does not support the video tag.
-            </video>
+              className="h-full w-full"
+              videoClassName="h-full w-full bg-[#E5E5E5] object-contain"
+            />
           ) : null}
 
           {hasMultiple && (

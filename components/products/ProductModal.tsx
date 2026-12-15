@@ -6,6 +6,7 @@ import {
   cloudinaryUrlFromPublicId,
   cloudinaryVideoThumbnail,
   normalizeMediaUrl,
+  PRODUCT_PLACEHOLDER,
   resolveProductImages,
   resolveProductVideos,
 } from '@/utils/productMedia.util';
@@ -16,6 +17,12 @@ import {
   printProductDetail,
   type ProductDetailExport,
 } from '@/utils/generateProductDetailPdf';
+import {
+  isValidProductVideoLink,
+  normalizeProductVideoLink,
+  productVideoThumbnailUrl,
+} from '@/lib/galleryVideo.util';
+import ProductVideoPlayer from '@/components/products/ProductVideoPlayer';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -106,13 +113,20 @@ const initMediaSlots = (
 ): MediaSlot[] =>
   Array.from({ length: count }, (_, i) => {
     const url =
-      normalizeMediaUrl(urls[i]) || cloudinaryUrlFromPublicId(pids[i], kind) || '';
+      kind === 'video'
+        ? normalizeProductVideoLink(String(urls[i] ?? '')) ||
+          normalizeMediaUrl(urls[i]) ||
+          cloudinaryUrlFromPublicId(pids[i], kind) ||
+          ''
+        : normalizeMediaUrl(urls[i]) || cloudinaryUrlFromPublicId(pids[i], kind) || '';
     return {
       url,
       file: null,
       preview: url,
       publicId: pids[i] || '',
-      ...(kind === 'video' && url ? { thumbnail: cloudinaryVideoThumbnail(url) } : {}),
+      ...(kind === 'video' && url
+        ? { thumbnail: productVideoThumbnailUrl(url) || cloudinaryVideoThumbnail(url) }
+        : {}),
     };
   });
 
@@ -417,12 +431,12 @@ const ProductViewModal: React.FC<{ product: any; onClose: () => void }> = ({ pro
                   </h3>
                   <div className="grid grid-cols-2 gap-3">
                     {vids.map((vid, i) => (
-                      <video
+                      <div
                         key={i}
-                        src={vid}
-                        controls
-                        className="w-full rounded-xl border border-gray-200 bg-black aspect-video object-cover"
-                      />
+                        className="w-full rounded-xl border border-gray-200 bg-black aspect-video overflow-hidden"
+                      >
+                        <ProductVideoPlayer src={vid} className="h-full w-full" videoClassName="h-full w-full object-cover" />
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -656,6 +670,8 @@ const ProductModal: React.FC<ProductModalProps> = ({
   const [videoSlots, setVideoSlots] = useState<MediaSlot[]>(() =>
     initMediaSlots(product?.videos || [], product?.videoPublicIds || [], 2, 'video')
   );
+  const [videoLinkInput, setVideoLinkInput] = useState('');
+  const [videoLinkError, setVideoLinkError] = useState('');
 
   // ── Form ──
   const [form, setForm] = useState({
@@ -728,6 +744,8 @@ const ProductModal: React.FC<ProductModalProps> = ({
     setFaqRows(buildKeyValueRows(p?.faqs as Record<string, unknown>, p?.faqOrder));
     setImageSlots(initMediaSlots(p?.images || [], p?.imagePublicIds || [], 3, 'image'));
     setVideoSlots(initMediaSlots(p?.videos || [], p?.videoPublicIds || [], 2, 'video'));
+    setVideoLinkInput('');
+    setVideoLinkError('');
     setErrors({});
   }, [isOpen, mode, product?._id, defaultIsUsed]);
 
@@ -857,6 +875,42 @@ const ProductModal: React.FC<ProductModalProps> = ({
   };
   const clearVideoSlot = (index: number) =>
     setVideoSlots(p => p.map((s, i) => i === index ? { url: '', file: null, preview: '', publicId: '', thumbnail: '' } : s));
+
+  const addVideoLink = () => {
+    setVideoLinkError('');
+    const url = normalizeProductVideoLink(videoLinkInput);
+    if (!isValidProductVideoLink(url)) {
+      setVideoLinkError('Enter a valid video URL (https://…). Any platform is allowed.');
+      return;
+    }
+    const emptyIdx = videoSlots.findIndex((s) => !s.preview);
+    if (emptyIdx === -1) {
+      setVideoLinkError('Remove a video first — maximum 2 videos per product.');
+      return;
+    }
+    const duplicate = videoSlots.some(
+      (s) => s.url && normalizeProductVideoLink(s.url) === url,
+    );
+    if (duplicate) {
+      setVideoLinkError('This video link is already added.');
+      return;
+    }
+    const thumb = productVideoThumbnailUrl(url) || cloudinaryVideoThumbnail(url);
+    setVideoSlots((p) =>
+      p.map((s, i) =>
+        i === emptyIdx
+          ? {
+              url,
+              file: null,
+              preview: url,
+              publicId: '',
+              thumbnail: thumb && thumb !== PRODUCT_PLACEHOLDER ? thumb : '',
+            }
+          : s,
+      ),
+    );
+    setVideoLinkInput('');
+  };
 
   // ── Upload one media slot with progress tracking ──
   const uploadSlot = async (
@@ -1052,7 +1106,12 @@ const ProductModal: React.FC<ProductModalProps> = ({
 
               {/* ── Videos (2 slots) ── */}
               <div className="flex-1">
-                <p className="text-xs font-medium text-gray-600 mb-2">Product Videos <span className="text-gray-400">(max 2)</span></p>
+                <p className="text-xs font-medium text-gray-600 mb-1">
+                  Product Videos <span className="text-gray-400">(max 2)</span>
+                </p>
+                <p className="text-xs text-gray-500 mb-2">
+                  Upload a file or paste any public video link (YouTube, TikTok, Facebook, Instagram, Vimeo, X, direct MP4, etc.).
+                </p>
 
                 {/* Drop zone */}
                 <div className="relative flex items-center justify-center w-full h-24 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-[#0F4C69] hover:bg-[#0F4C69]/5 transition-colors bg-white">
@@ -1078,6 +1137,34 @@ const ProductModal: React.FC<ProductModalProps> = ({
                     <span className="text-xs text-gray-400">MP4 · WebM · MOV · max 50 MB</span>
                   </div>
                 </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center mt-3">
+                  <input
+                    type="url"
+                    value={videoLinkInput}
+                    onChange={(e) => {
+                      setVideoLinkInput(e.target.value);
+                      if (videoLinkError) setVideoLinkError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addVideoLink();
+                      }
+                    }}
+                    placeholder="Paste video link from any platform"
+                    className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#0F4C69] focus:ring-2 focus:ring-[#0F4C69]/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={addVideoLink}
+                    disabled={!videoLinkInput.trim() || videoSlots.every((s) => s.preview)}
+                    className="shrink-0 rounded-lg border border-[#0F4C69] bg-white px-4 py-2 text-sm font-medium text-[#0F4C69] hover:bg-[#0F4C69]/5 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Add link
+                  </button>
+                </div>
+                {videoLinkError && <p className="mt-1 text-xs text-red-600">{videoLinkError}</p>}
 
                 {/* Video thumbnails */}
                 {videoSlots.some(s => s.preview) && (

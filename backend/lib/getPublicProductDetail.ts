@@ -4,7 +4,7 @@ import {
   findActiveProductByIdentifier,
   findInactiveProductByIdentifier,
 } from '@/backend/lib/findPublicProduct';
-import { resolveProductImages, resolveProductVideos } from '@/utils/productMedia.util';
+import { resolveProductImages } from '@/utils/productMedia.util';
 import { orderProductSpecifications } from '@/lib/productSpecifications';
 
 export type PublicProductReview = {
@@ -73,11 +73,6 @@ export async function getPublicProductDetail(identifier: string): Promise<GetPub
     images: product.images,
     imagePublicIds: product.imagePublicIds,
   });
-  const videos = resolveProductVideos({
-    videos: product.videos,
-    videoPublicIds: product.videoPublicIds,
-  });
-
   const specifications = orderProductSpecifications(
     (product.specifications as Record<string, string>) ?? {},
     Array.isArray(product.specificationOrder) ? product.specificationOrder : undefined,
@@ -96,7 +91,7 @@ export async function getPublicProductDetail(identifier: string): Promise<GetPub
     originalPrice: product.originalPrice ?? 0,
     stock: product.stock ?? 0,
     images,
-    videos,
+    videos: Array.isArray(product.videos) ? product.videos.map((v) => String(v ?? '')) : [],
     imagePublicIds: product.imagePublicIds ?? [],
     videoPublicIds: product.videoPublicIds ?? [],
     brands: product.brands,

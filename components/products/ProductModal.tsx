@@ -130,7 +130,45 @@ const initMediaSlots = (
     };
   });
 
-const isActiveMediaSlot = (slot: MediaSlot) => Boolean(slot.file || slot.url || slot.publicId);
+const isActiveMediaSlot = (slot: MediaSlot) => {
+  if (slot.file || slot.url?.trim() || slot.publicId?.trim()) return true;
+  const preview = slot.preview?.trim();
+  return Boolean(preview && isValidProductVideoLink(preview));
+};
+
+/** Add a pasted link into video slots (sync helper for submit + Add link button). */
+function mergeVideoLinkIntoSlots(
+  slots: MediaSlot[],
+  rawInput: string,
+): { slots: MediaSlot[]; error?: string } {
+  const url = normalizeProductVideoLink(rawInput);
+  if (!isValidProductVideoLink(url)) {
+    return { slots, error: 'Enter a valid video URL (https://…). Any platform is allowed.' };
+  }
+  const emptyIdx = slots.findIndex((s) => !s.preview);
+  if (emptyIdx === -1) {
+    return { slots, error: 'Remove a video first — maximum 2 videos per product.' };
+  }
+  const duplicate = slots.some(
+    (s) => s.url && normalizeProductVideoLink(s.url) === url,
+  );
+  if (duplicate) {
+    return { slots, error: 'This video link is already added.' };
+  }
+  const thumb = productVideoThumbnailUrl(url) || cloudinaryVideoThumbnail(url);
+  const next = slots.map((s, i) =>
+    i === emptyIdx
+      ? {
+          url,
+          file: null,
+          preview: url,
+          publicId: '',
+          thumbnail: thumb && thumb !== PRODUCT_PLACEHOLDER ? thumb : '',
+        }
+      : s,
+  );
+  return { slots: next };
+}
 
 type KeyValueRow = { id: string; key: string; value: string };
 
@@ -747,7 +785,14 @@ const ProductModal: React.FC<ProductModalProps> = ({
     setVideoLinkInput('');
     setVideoLinkError('');
     setErrors({});
-  }, [isOpen, mode, product?._id, defaultIsUsed]);
+  }, [
+    isOpen,
+    mode,
+    product?._id,
+    product?.videos?.join('\0'),
+    product?.videoPublicIds?.join('\0'),
+    defaultIsUsed,
+  ]);
 
   const toggleProductCategory = (id: string) => {
     setForm(f => ({
@@ -878,37 +923,12 @@ const ProductModal: React.FC<ProductModalProps> = ({
 
   const addVideoLink = () => {
     setVideoLinkError('');
-    const url = normalizeProductVideoLink(videoLinkInput);
-    if (!isValidProductVideoLink(url)) {
-      setVideoLinkError('Enter a valid video URL (https://…). Any platform is allowed.');
+    const { slots, error } = mergeVideoLinkIntoSlots(videoSlots, videoLinkInput);
+    if (error) {
+      setVideoLinkError(error);
       return;
     }
-    const emptyIdx = videoSlots.findIndex((s) => !s.preview);
-    if (emptyIdx === -1) {
-      setVideoLinkError('Remove a video first — maximum 2 videos per product.');
-      return;
-    }
-    const duplicate = videoSlots.some(
-      (s) => s.url && normalizeProductVideoLink(s.url) === url,
-    );
-    if (duplicate) {
-      setVideoLinkError('This video link is already added.');
-      return;
-    }
-    const thumb = productVideoThumbnailUrl(url) || cloudinaryVideoThumbnail(url);
-    setVideoSlots((p) =>
-      p.map((s, i) =>
-        i === emptyIdx
-          ? {
-              url,
-              file: null,
-              preview: url,
-              publicId: '',
-              thumbnail: thumb && thumb !== PRODUCT_PLACEHOLDER ? thumb : '',
-            }
-          : s,
-      ),
-    );
+    setVideoSlots(slots);
     setVideoLinkInput('');
   };
 
@@ -919,7 +939,12 @@ const ProductModal: React.FC<ProductModalProps> = ({
     kind: 'image' | 'video'
   ): Promise<{ url: string; publicId: string }> => {
     if (!slot.file) {
-      const url = slot.url || cloudinaryUrlFromPublicId(slot.publicId, kind) || '';
+      const linkUrl =
+        slot.url?.trim() ||
+        (slot.preview?.trim() && isValidProductVideoLink(slot.preview)
+          ? normalizeProductVideoLink(slot.preview)
+          : '');
+      const url = linkUrl || cloudinaryUrlFromPublicId(slot.publicId, kind) || '';
       return { url, publicId: slot.publicId };
     }
     setUploadProgress(p => ({ ...p, [key]: 0 }));
@@ -953,8 +978,23 @@ const ProductModal: React.FC<ProductModalProps> = ({
     if (!validate()) return;
     setSaving(true);
     try {
+      let slotsForVideos = videoSlots;
+      const pendingVideoLink = videoLinkInput.trim();
+      if (pendingVideoLink) {
+        const merged = mergeVideoLinkIntoSlots(slotsForVideos, pendingVideoLink);
+        if (merged.error) {
+          setVideoLinkError(merged.error);
+          setSaving(false);
+          return;
+        }
+        slotsForVideos = merged.slots;
+        setVideoSlots(merged.slots);
+        setVideoLinkInput('');
+        setVideoLinkError('');
+      }
+
       const activeImages = imageSlots.filter(isActiveMediaSlot);
-      const activeVideos = videoSlots.filter(isActiveMediaSlot);
+      const activeVideos = slotsForVideos.filter(isActiveMediaSlot);
 
       const newImageCount = activeImages.filter(s => s.file).length;
       const newVideoCount = activeVideos.filter(s => s.file).length;
@@ -993,8 +1033,8 @@ const ProductModal: React.FC<ProductModalProps> = ({
         faqOrder: faqRows.map((r) => r.key.trim()).filter(Boolean),
         images:          imageResults.map(r => r.url),
         imagePublicIds:  imageResults.map(r => r.publicId),
-        videos:          videoResults.map(r => r.url),
-        videoPublicIds:  videoResults.map(r => r.publicId),
+        videos:          videoResults.map((r) => r.url).filter(Boolean),
+        videoPublicIds:  videoResults.filter((r) => r.url).map((r) => r.publicId),
         metaTitle:       form.metaTitle.trim(),
         metaDescription: form.metaDescription.trim(),
         features:        form.features,
@@ -1111,6 +1151,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
                 </p>
                 <p className="text-xs text-gray-500 mb-2">
                   Upload a file or paste any public video link (YouTube, TikTok, Facebook, Instagram, Vimeo, X, direct MP4, etc.).
+                  Click <strong>Add link</strong> or save the product — a link left in the box is added automatically on save.
                 </p>
 
                 {/* Drop zone */}

@@ -7,12 +7,19 @@ import { adminIconActionBtn, adminIconActionBtnDanger } from '@/admin/lib/adminT
 import { useDashboardPermissions } from '@/hooks/useDashboardPermissions';
 import { VideoUploadField } from '@/admin/pages/pages-management/VideoUploadField';
 import { getYouTubeEmbedUrl, isYoutubeVideoUrl } from '@/lib/galleryVideo.util';
+import {
+  HOME_TESTIMONIAL_SOCIAL_PLATFORMS,
+  sanitizeHomeTestimonialSocialLinks,
+  type HomeTestimonialSocialLink,
+  type HomeTestimonialSocialPlatform,
+} from '@/lib/homeTestimonialSocial';
 
 interface Row {
   id: string;
   name: string;
   profession: string;
   videoUrl: string;
+  socialLinks: HomeTestimonialSocialLink[];
   status: 'active' | 'inactive';
   sortOrder: number;
 }
@@ -22,6 +29,7 @@ interface Doc {
   name: string;
   profession: string;
   videoUrl?: string;
+  socialLinks?: HomeTestimonialSocialLink[];
   status?: string;
   sortOrder?: number;
 }
@@ -32,10 +40,16 @@ function mapDoc(doc: Doc): Row {
     name: doc.name,
     profession: doc.profession,
     videoUrl: doc.videoUrl ?? '',
+    socialLinks: Array.isArray(doc.socialLinks) ? doc.socialLinks : [],
     status: doc.status === 'inactive' ? 'inactive' : 'active',
     sortOrder: typeof doc.sortOrder === 'number' ? doc.sortOrder : 0,
   };
 }
+
+const emptySocialRow = (): HomeTestimonialSocialLink => ({
+  platform: 'instagram',
+  url: '',
+});
 
 const modalInputClass =
   'w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 shadow-sm transition-colors focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20';
@@ -44,6 +58,7 @@ const emptyForm: Omit<Row, 'id'> = {
   name: '',
   profession: '',
   videoUrl: '',
+  socialLinks: [],
   status: 'active',
   sortOrder: 0,
 };
@@ -114,6 +129,7 @@ export default function AdminHomeTestimonialsPage() {
       name: row.name,
       profession: row.profession,
       videoUrl: row.videoUrl,
+      socialLinks: row.socialLinks.map((l) => ({ ...l })),
       status: row.status,
       sortOrder: row.sortOrder,
     });
@@ -135,6 +151,8 @@ export default function AdminHomeTestimonialsPage() {
       return;
     }
 
+    const socialLinks = sanitizeHomeTestimonialSocialLinks(form.socialLinks);
+
     setFormSubmitting(true);
     try {
       const res = await fetch('/api/admin/home-testimonials', {
@@ -145,6 +163,7 @@ export default function AdminHomeTestimonialsPage() {
           name,
           profession,
           videoUrl,
+          socialLinks,
           sortOrder: form.sortOrder,
           ...(canChangeStatus ? { status: form.status } : { status: 'active' }),
         }),
@@ -180,6 +199,8 @@ export default function AdminHomeTestimonialsPage() {
       return;
     }
 
+    const socialLinks = sanitizeHomeTestimonialSocialLinks(form.socialLinks);
+
     setFormSubmitting(true);
     try {
       const res = await fetch(`/api/admin/home-testimonials/${selected.id}`, {
@@ -190,6 +211,7 @@ export default function AdminHomeTestimonialsPage() {
           name,
           profession,
           videoUrl,
+          socialLinks,
           sortOrder: form.sortOrder,
           ...(canChangeStatus ? { status: form.status } : {}),
         }),
@@ -311,6 +333,96 @@ export default function AdminHomeTestimonialsPage() {
         videoUrl={form.videoUrl}
         onChangeUrl={(videoUrl) => setForm((f) => ({ ...f, videoUrl }))}
       />
+      <div>
+        <label className="mb-1 block text-xs font-medium text-gray-600">Social media links</label>
+        <p className="mb-2 text-xs text-gray-500">
+          Optional. Add Instagram, Facebook, LinkedIn, YouTube, TikTok, X, WhatsApp, or any profile link (up to 8).
+        </p>
+        <div className="space-y-2">
+          {form.socialLinks.map((link, index) => (
+            <div
+              key={`social-${index}`}
+              className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-gray-50/80 p-3 sm:flex-row sm:items-start"
+            >
+              <select
+                className={`${modalInputClass} sm:w-36`}
+                value={link.platform}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    socialLinks: f.socialLinks.map((row, i) =>
+                      i === index
+                        ? { ...row, platform: e.target.value as HomeTestimonialSocialPlatform }
+                        : row,
+                    ),
+                  }))
+                }
+              >
+                {HOME_TESTIMONIAL_SOCIAL_PLATFORMS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="url"
+                className={`${modalInputClass} min-w-0 flex-1`}
+                placeholder="https://instagram.com/…"
+                value={link.url}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    socialLinks: f.socialLinks.map((row, i) =>
+                      i === index ? { ...row, url: e.target.value } : row,
+                    ),
+                  }))
+                }
+              />
+              {link.platform === 'other' ? (
+                <input
+                  type="text"
+                  className={`${modalInputClass} sm:w-28`}
+                  placeholder="Label"
+                  value={link.label ?? ''}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      socialLinks: f.socialLinks.map((row, i) =>
+                        i === index ? { ...row, label: e.target.value } : row,
+                      ),
+                    }))
+                  }
+                />
+              ) : null}
+              <button
+                type="button"
+                className="shrink-0 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                onClick={() =>
+                  setForm((f) => ({
+                    ...f,
+                    socialLinks: f.socialLinks.filter((_, i) => i !== index),
+                  }))
+                }
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          disabled={form.socialLinks.length >= 8}
+          className="mt-2 text-sm font-medium text-[#0F4C69] hover:text-[#E36630] disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() =>
+            setForm((f) => ({
+              ...f,
+              socialLinks: [...f.socialLinks, emptySocialRow()],
+            }))
+          }
+        >
+          + Add social link
+        </button>
+      </div>
       {canChangeStatus ? (
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Status</label>
@@ -554,7 +666,7 @@ export default function AdminHomeTestimonialsPage() {
 
         {(showAdd || showEdit) && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+            <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
               <h2 className="mb-4 text-xl font-semibold text-gray-900">
                 {showAdd ? 'Add testimonial' : 'Edit testimonial'}
               </h2>
@@ -606,6 +718,25 @@ export default function AdminHomeTestimonialsPage() {
                   <dt className="font-medium text-gray-500">Status</dt>
                   <dd className="text-gray-900">{selected.status}</dd>
                 </div>
+                {selected.socialLinks.length > 0 ? (
+                  <div>
+                    <dt className="font-medium text-gray-500">Social links</dt>
+                    <dd className="mt-1 space-y-1">
+                      {selected.socialLinks.map((link, i) => (
+                        <a
+                          key={`${link.url}-${i}`}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate text-[#0F4C69] hover:underline"
+                        >
+                          {link.platform}
+                          {link.label ? ` (${link.label})` : ''}: {link.url}
+                        </a>
+                      ))}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
               {renderVideoPreview(selected.videoUrl)}
               <div className="mt-6 flex justify-end">

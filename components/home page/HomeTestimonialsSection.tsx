@@ -44,10 +44,16 @@ export default function HomeTestimonialsSection({ content: contentProp }: HomeTe
         const json = await res.json();
         if (cancelled || !json.success || !Array.isArray(json.data)) return;
         const mapped: HomeTestimonialItem[] = json.data.map(
-          (d: { name: string; profession: string; videoUrl?: string }) => ({
+          (d: {
+            name: string;
+            profession: string;
+            videoUrl?: string;
+            socialLinks?: HomeTestimonialItem['socialLinks'];
+          }) => ({
             name: d.name,
             profession: d.profession,
             videoUrl: d.videoUrl ?? '',
+            socialLinks: Array.isArray(d.socialLinks) ? d.socialLinks : [],
           }),
         );
         setApiItems(mapped);

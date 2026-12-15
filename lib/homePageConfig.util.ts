@@ -1,4 +1,5 @@
 import { DEFAULT_HOME_PAGE_CONFIG } from '@/lib/homePage.defaults';
+import { sanitizeHomeTestimonialSocialLinks } from '@/lib/homeTestimonialSocial';
 
 import type {
 
@@ -457,6 +458,9 @@ function normalizeTestimonialItem(raw: unknown, fallback: HomeTestimonialItem): 
     image: normalizeTestimonialImage(c.image, fallback.image ?? ''),
     imageAlt: str(c.imageAlt, fallback.imageAlt ?? fallback.name),
     videoUrl: str(c.videoUrl, fallback.videoUrl ?? ''),
+    socialLinks: Array.isArray(c.socialLinks)
+      ? sanitizeHomeTestimonialSocialLinks(c.socialLinks)
+      : fallback.socialLinks,
   };
 }
 

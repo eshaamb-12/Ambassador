@@ -9,6 +9,7 @@ import {
 } from '@/lib/galleryVideo.util';
 import { HOME_TESTIMONIALS_THEME } from '@/lib/homePage.defaults';
 import type { HomeTestimonialItem } from '@/lib/sitePages.types';
+import HomeTestimonialSocialLinks from '@/components/home page/HomeTestimonialSocialLinks';
 
 const T = HOME_TESTIMONIALS_THEME;
 
@@ -223,6 +224,7 @@ export default function HomeTestimonialGalleryCard({
           <p className="mt-1 line-clamp-2 text-[8px] font-semibold uppercase leading-snug tracking-wide text-[#0F4C69]/80 sm:text-[9px]">
             {item.profession}
           </p>
+          <HomeTestimonialSocialLinks links={item.socialLinks} className="relative z-[2] mt-2" />
           <div
             className={`mt-1.5 h-0.5 rounded-full bg-[#E36630] transition-all duration-300 ${isActive ? 'w-10' : 'w-7'}`}
           />

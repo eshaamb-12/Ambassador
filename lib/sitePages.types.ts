@@ -99,6 +99,8 @@ export interface HomeWhyChooseUsContent {
   reasons: HomeWhyReason[];
 }
 
+import type { HomeTestimonialSocialLink } from '@/lib/homeTestimonialSocial';
+
 export interface HomeTestimonialItem {
   name: string;
   profession: string;
@@ -107,6 +109,7 @@ export interface HomeTestimonialItem {
   imageAlt?: string;
   /** Uploaded file or YouTube link — main card video and “Show more”. */
   videoUrl?: string;
+  socialLinks?: HomeTestimonialSocialLink[];
 }
 
 export interface HomeTestimonialsContent {

@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import connectDB from '@/backend/config/db';
 import HomeTestimonial from '@/backend/models/HomeTestimonial.model';
 import { requireAdmin, requireFullAdmin, rejectManagerStatusChange } from '@/backend/lib/adminAuth';
+import { sanitizeHomeTestimonialSocialLinks } from '@/lib/homeTestimonialSocial';
 
 function revalidateHome() {
   revalidatePath('/');
@@ -80,6 +81,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     if (body.sortOrder !== undefined) {
       doc.sortOrder = Number(body.sortOrder) || 0;
+    }
+    if (body.socialLinks !== undefined) {
+      doc.socialLinks = sanitizeHomeTestimonialSocialLinks(body.socialLinks);
     }
 
     await doc.save();

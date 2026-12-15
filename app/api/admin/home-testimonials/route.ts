@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import connectDB from '@/backend/config/db';
 import HomeTestimonial from '@/backend/models/HomeTestimonial.model';
 import { requireAdmin, rejectManagerStatusChange } from '@/backend/lib/adminAuth';
+import { sanitizeHomeTestimonialSocialLinks } from '@/lib/homeTestimonialSocial';
 
 function revalidateHome() {
   revalidatePath('/');
@@ -50,6 +51,10 @@ export async function POST(req: NextRequest) {
     const videoUrl = typeof body.videoUrl === 'string' ? body.videoUrl.trim() : '';
     const status = body.status === 'inactive' ? 'inactive' : ('active' as const);
     const sortOrder = typeof body.sortOrder === 'number' ? body.sortOrder : Number(body.sortOrder) || 0;
+    const socialLinks =
+      body.socialLinks !== undefined
+        ? sanitizeHomeTestimonialSocialLinks(body.socialLinks)
+        : [];
 
     if (!name) {
       return NextResponse.json({ success: false, message: 'Name is required.' }, { status: 400 });
@@ -68,6 +73,7 @@ export async function POST(req: NextRequest) {
       name,
       profession,
       videoUrl,
+      socialLinks,
       status,
       sortOrder,
     });

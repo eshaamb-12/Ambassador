@@ -31,7 +31,8 @@ import {
 } from '@/lib/siteRoutes';
 import { useStorefrontCategories } from '@/hooks/useStorefrontCategories';
 import { PRODUCT_PLACEHOLDER } from '@/utils/productMedia.util';
-import type { PublicListingProduct } from '@/backend/lib/queryPublicProducts';
+import { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/lib/productListing.constants';
+import type { PublicListingProduct } from '@/lib/productListing.types';
 import type { StorefrontCategory } from '@/lib/storefrontCategories';
 
 interface ApiCategoryRef {
@@ -188,7 +189,13 @@ function filtersFromSearchParams(sp: URLSearchParams) {
   };
 }
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = PUBLIC_PRODUCTS_PAGE_LIMIT;
+
+function usesAllCatalogCategoryOrder(activeCategory: string, sortBy: string): boolean {
+  if (activeCategory !== ALL) return false;
+  if (sortBy === 'price-low' || sortBy === 'price-high' || sortBy === 'name') return false;
+  return true;
+}
 
  function ProductResultRow({
   product,
@@ -801,7 +808,9 @@ const ProductsPage = ({
         if (priceRange.max > 0)             params.set('maxPrice', String(priceRange.max));
         const apiSort = SORT_MAP[sortBy] ?? 'random';
         params.set('sort', apiSort);
-        if (apiSort === 'random') params.set('seed', String(shuffleSeed));
+        if (apiSort === 'random' && (activeCategory !== ALL || searchTerm.trim())) {
+          params.set('seed', String(shuffleSeed));
+        }
 
         // Merge brand checkboxes + availability into a single brands param
         const activeBrands = new Set(BRAND_FILTERS.filter(({ key }) => brands[key]).map(({ apiSlug }) => apiSlug));
@@ -1011,8 +1020,8 @@ const ProductsPage = ({
                 onChange={(e) => setSortBy(e.target.value)}
                 className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 outline-none focus:border-[#E36630] focus:ring-2 focus:ring-[#E36630]/35 sm:min-w-[10rem] sm:flex-none sm:py-1.5"
               >
-                <option value="random">Featured Mix</option>
-                <option value="newest">Newest First</option>
+                <option value="random">By category (default)</option>
+                <option value="newest">By category · newest</option>
                 <option value="name">Name</option>
                 <option value="price-low">Price: Low to High</option>
                 <option value="price-high">Price: High to Low</option>
@@ -1037,15 +1046,28 @@ const ProductsPage = ({
                 className="min-h-[280px] bg-white"
               />
             ) : filteredProducts.length > 0 ? (
-              <div className="mt-3 divide-y divide-gray-200 border-t border-gray-200">
-                {filteredProducts.map((product) => (
-                  <ProductResultRow
-                    key={product._id}
-                    product={product}
-                    onAddToCart={() => handleAddToCart(product)}
-                    onBuyItNow={() => handleBuyItNow(product)}
-                  />
-                ))}
+              <div className="mt-3 border-t border-gray-200">
+                {filteredProducts.map((product, index) => {
+                  const showCategoryHeading =
+                    usesAllCatalogCategoryOrder(activeCategory, sortBy) &&
+                    (index === 0 || product.category !== filteredProducts[index - 1]?.category);
+                  return (
+                    <div key={product._id}>
+                      {showCategoryHeading ? (
+                        <h3 className="border-b border-[#0F4C69]/15 bg-[#0F4C69]/[0.04] px-1 py-2.5 text-sm font-bold uppercase tracking-wide text-[#0F4C69] sm:text-base">
+                          {product.category}
+                        </h3>
+                      ) : null}
+                      <div className="border-b border-gray-200">
+                        <ProductResultRow
+                          product={product}
+                          onAddToCart={() => handleAddToCart(product)}
+                          onBuyItNow={() => handleBuyItNow(product)}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="mt-3 border-t border-gray-200 py-16 text-center">

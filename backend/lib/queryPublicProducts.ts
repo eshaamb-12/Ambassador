@@ -5,8 +5,12 @@ import Review from '@/backend/models/Review.model';
 import { resolveProductImages } from '@/utils/productMedia.util';
 import { sortPopulatedCategories } from '@/lib/storefrontCategories';
 import { MAIN_CATALOG_FILTER, USED_EQUIPMENT_FILTER } from '@/backend/lib/productTypeFilters';
+import { resolveCategoryWisePageIds } from '@/backend/lib/categoryWiseListingSort';
+import { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/lib/productListing.constants';
+import type { PublicListingProduct } from '@/lib/productListing.types';
 
-export const PUBLIC_PRODUCTS_PAGE_LIMIT = 12;
+export { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/lib/productListing.constants';
+export type { PublicListingProduct } from '@/lib/productListing.types';
 
 export type PublicProductsQuery = {
   search?: string;
@@ -22,23 +26,6 @@ export type PublicProductsQuery = {
   excludeId?: string;
   usedOnly?: boolean;
   seed?: number;
-};
-
-export type PublicListingProduct = {
-  _id: string;
-  slug?: string;
-  name: string;
-  about?: string;
-  price?: number;
-  originalPrice: number;
-  stock: number;
-  images: string[];
-  features: string[];
-  brands: string[];
-  specifications: Record<string, string>;
-  categories: Array<{ title?: string; slug?: string; sortOrder?: number }>;
-  avgRating: number;
-  reviewCount: number;
 };
 
 export type PublicProductsQueryResult = {
@@ -126,6 +113,20 @@ async function loadRatingMap(productIds: mongoose.Types.ObjectId[]) {
     ratingMap[String(r._id)] = { avgRating: r.avgRating, reviewCount: r.reviewCount };
   }
   return ratingMap;
+}
+
+async function loadListingProductsByIds(
+  pageIds: mongoose.Types.ObjectId[],
+): Promise<Record<string, unknown>[]> {
+  if (!pageIds.length) return [];
+  const docs = await Product.find({ _id: { $in: pageIds } }, LISTING_PROJECTION)
+    .populate('categories', 'title slug sortOrder')
+    .lean();
+  const orderIndex = new Map(pageIds.map((id, i) => [String(id), i]));
+  docs.sort(
+    (a, b) => (orderIndex.get(String(a._id)) ?? 0) - (orderIndex.get(String(b._id)) ?? 0),
+  );
+  return docs as unknown as Record<string, unknown>[];
 }
 
 function attachRatings(
@@ -245,12 +246,25 @@ export async function queryPublicProducts(input: PublicProductsQuery): Promise<P
   const usePriceSort = sortBy === 'price_asc' || sortBy === 'price_desc';
   const useNameCollation = sortBy === 'name_asc' || sortBy === 'name_desc';
 
-  const countPromise = Product.countDocuments(filter);
-  let productsPromise: Promise<Record<string, unknown>[]>;
+  const listingExtraFilters =
+    minPrice > 0 ||
+    maxPrice > 0 ||
+    Boolean(brandsRaw) ||
+    Boolean(featsRaw) ||
+    onSale ||
+    Boolean(excludeId);
+
+  /** All-catalog views stay in global category order (not price/name sorts). */
+  const useCategoryWiseAllListing =
+    !categoryTitle && !search && !usePriceSort && !useNameCollation;
+  const useCategoryCatalogCache = useCategoryWiseAllListing && !listingExtraFilters;
+
+  let productsResult: Record<string, unknown>[];
+  let total: number;
 
   if (categoryProductOrder && sortBy === 'random') {
     const orderIds = categoryProductOrder;
-    productsPromise = Product.aggregate([
+    const aggregated = await Product.aggregate([
       { $match: filter },
       {
         $addFields: {
@@ -269,67 +283,93 @@ export async function queryPublicProducts(input: PublicProductsQuery): Promise<P
       { $limit: limit },
       ...AGG_CATEGORY_LOOKUP,
     ]);
+    productsResult = aggregated;
+    total = await Product.countDocuments(filter);
+  } else if (useCategoryWiseAllListing) {
+    const { total: categoryTotal, pageIdStrings } = await resolveCategoryWisePageIds({
+      filter,
+      usedOnly,
+      skip,
+      limit,
+      useCatalogCache: useCategoryCatalogCache,
+    });
+    total = categoryTotal;
+    const pageIds = pageIdStrings.map((id) => new mongoose.Types.ObjectId(id));
+    productsResult = await loadListingProductsByIds(pageIds);
   } else if (sortBy === 'random') {
     const seed = Number.isFinite(input.seed) ? Number(input.seed) : 1;
 
-    productsPromise = Product.aggregate([
-      { $match: filter },
-      {
-        $addFields: {
-          sortRand: {
-            $mod: [
-              {
-                $add: [
-                  {
-                    $convert: {
-                      input: { $substrCP: [{ $toString: '$_id' }, 18, 6] },
-                      to: 'int',
-                      onError: 0,
+    const [aggregated, count] = await Promise.all([
+      Product.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            sortRand: {
+              $mod: [
+                {
+                  $add: [
+                    {
+                      $convert: {
+                        input: { $substrCP: [{ $toString: '$_id' }, 18, 6] },
+                        to: 'int',
+                        onError: 0,
+                      },
                     },
-                  },
-                  seed,
-                ],
-              },
-              2147483647,
-            ],
+                    seed,
+                  ],
+                },
+                2147483647,
+              ],
+            },
           },
         },
-      },
-      { $sort: { sortRand: 1, _id: 1 } },
-      { $skip: skip },
-      { $limit: limit },
-      ...AGG_CATEGORY_LOOKUP,
+        { $sort: { sortRand: 1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit },
+        ...AGG_CATEGORY_LOOKUP,
+      ]),
+      Product.countDocuments(filter),
     ]);
+    productsResult = aggregated;
+    total = count;
   } else if (usePriceSort) {
-    productsPromise = Product.aggregate([
-      { $match: filter },
-      {
-        $addFields: {
-          sortPrice: {
-            $cond: [{ $gt: [{ $ifNull: ['$price', 0] }, 0] }, '$price', '$originalPrice'],
+    const [aggregated, count] = await Promise.all([
+      Product.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            sortPrice: {
+              $cond: [{ $gt: [{ $ifNull: ['$price', 0] }, 0] }, '$price', '$originalPrice'],
+            },
           },
         },
-      },
-      { $sort: { sortPrice: sortBy === 'price_desc' ? -1 : 1, createdAt: -1 } },
-      { $skip: skip },
-      { $limit: limit },
-      ...AGG_CATEGORY_LOOKUP,
+        { $sort: { sortPrice: sortBy === 'price_desc' ? -1 : 1, createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limit },
+        ...AGG_CATEGORY_LOOKUP,
+      ]),
+      Product.countDocuments(filter),
     ]);
+    productsResult = aggregated;
+    total = count;
   } else {
-    productsPromise = (async () => {
-      let query = Product.find(filter, LISTING_PROJECTION)
-        .populate('categories', 'title slug sortOrder')
-        .sort(sortOrder)
-        .skip(skip)
-        .limit(limit);
-      if (useNameCollation) {
-        query = query.collation({ locale: 'en', strength: 2 });
-      }
-      return query.lean() as unknown as Promise<Record<string, unknown>[]>;
-    })();
+    const [docs, count] = await Promise.all([
+      (async () => {
+        let query = Product.find(filter, LISTING_PROJECTION)
+          .populate('categories', 'title slug sortOrder')
+          .sort(sortOrder)
+          .skip(skip)
+          .limit(limit);
+        if (useNameCollation) {
+          query = query.collation({ locale: 'en', strength: 2 });
+        }
+        return query.lean() as unknown as Promise<Record<string, unknown>[]>;
+      })(),
+      Product.countDocuments(filter),
+    ]);
+    productsResult = docs;
+    total = count;
   }
-
-  const [productsResult, total] = await Promise.all([productsPromise, countPromise]);
   const productIds = productsResult.map((p) => new mongoose.Types.ObjectId(String(p._id)));
   const ratingMap = await loadRatingMap(productIds);
   const enriched = attachRatings(productsResult, ratingMap);

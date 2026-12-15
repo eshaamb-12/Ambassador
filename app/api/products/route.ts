@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
       brandsRaw: searchParams.get('brands') ?? '',
       featsRaw: searchParams.get('features') ?? '',
       onSale: searchParams.get('sale') === '1',
-      sortBy: searchParams.get('sort') ?? 'newest',
+      sortBy: searchParams.get('sort') ?? 'random',
       excludeId: searchParams.get('exclude') ?? '',
       usedOnly: searchParams.get('used') === '1' || searchParams.get('used') === 'true',
       seed: Number.isFinite(seedRaw) ? seedRaw : undefined,

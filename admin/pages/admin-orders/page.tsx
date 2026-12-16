@@ -152,6 +152,9 @@ const OrdersPage = () => {
   const [mnpTrackingEvents, setMnpTrackingEvents] = useState<
     { status: string; narration: string; location?: string; time?: string }[]
   >([]);
+  const [mnpLinkInput, setMnpLinkInput] = useState('');
+  const [mnpLinkLoading, setMnpLinkLoading] = useState(false);
+  const [mnpLinkError, setMnpLinkError] = useState<string | null>(null);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -303,8 +306,92 @@ const OrdersPage = () => {
   }, [searchParams, orders, loading]);
 
   const handleViewOrder = (order: Order) => {
+    setMnpLinkInput('');
+    setMnpLinkError(null);
     setSelectedOrder(order);
     setShowViewModal(true);
+  };
+
+  const mapApiOrder = (o: Record<string, unknown>): Order => {
+    const items = ((o.items as Record<string, unknown>[]) ?? []).map((item, idx) => ({
+      id: String(item._id ?? idx),
+      productId: item.productId as string | undefined,
+      productName: String(item.productName ?? 'Unknown product'),
+      productImage: String(item.productImage ?? ''),
+      quantity: Number(item.quantity) || 0,
+      price: Number(item.price) || 0,
+      total:
+        Number(item.total) ||
+        (Number(item.price) || 0) * (Number(item.quantity) || 0),
+      sku: item.sku as string | undefined,
+    }));
+    return {
+      id: String(o._id),
+      orderNumber: String(o.orderNumber ?? ''),
+      customerName: String(o.customerName ?? ''),
+      customerEmail: String(o.customerEmail ?? ''),
+      customerPhone: String(o.customerPhone ?? ''),
+      items,
+      subtotal: Number(o.subtotal) || 0,
+      deliveryCharges: Number(o.deliveryCharges) || 0,
+      totalAmount: Number(o.totalAmount) || 0,
+      currency: String(o.currency ?? 'PKR'),
+      status: (o.status as Order['status']) ?? 'processing',
+      paymentStatus: (o.paymentStatus as Order['paymentStatus']) ?? 'paid',
+      paymentMethod: String(o.paymentMethod ?? ''),
+      orderDate: String(o.createdAt ?? ''),
+      updatedAt: o.updatedAt ? String(o.updatedAt) : undefined,
+      deliveryDate: o.deliveryDate ? String(o.deliveryDate) : undefined,
+      deliveryNotes: o.deliveryNotes ? String(o.deliveryNotes) : undefined,
+      shippingAddress: o.shippingAddress as Order['shippingAddress'],
+      notes: o.notes ? String(o.notes) : undefined,
+      failedReason: o.failedReason ? String(o.failedReason) : undefined,
+      paymentId: String(o.paymentId ?? ''),
+      transactionId: String(o.transactionId ?? ''),
+      gatewayMethod: String(o.gatewayMethod ?? ''),
+      paidAt: o.paidAt ? String(o.paidAt) : undefined,
+      mnpConsignmentNumber: o.mnpConsignmentNumber ? String(o.mnpConsignmentNumber) : undefined,
+      mnpOrderReferenceId: o.mnpOrderReferenceId ? String(o.mnpOrderReferenceId) : undefined,
+      mnpTrackingStatus: o.mnpTrackingStatus ? String(o.mnpTrackingStatus) : undefined,
+      mnpBookingMessage: o.mnpBookingMessage ? String(o.mnpBookingMessage) : undefined,
+      mnpBookedAt: o.mnpBookedAt ? String(o.mnpBookedAt) : undefined,
+      mnpBookingError: o.mnpBookingError ? String(o.mnpBookingError) : undefined,
+    };
+  };
+
+  const handleLinkMnpConsignment = async () => {
+    if (!selectedOrder) return;
+    const cn = mnpLinkInput.replace(/\D/g, '').trim();
+    if (!cn) {
+      setMnpLinkError('Enter the consignment number from the M&P portal.');
+      return;
+    }
+    setMnpLinkLoading(true);
+    setMnpLinkError(null);
+    try {
+      const res = await fetch('/api/admin/orders', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: selectedOrder.id,
+          mnpConsignmentNumber: cn,
+          replaceMnpConsignment: hasMnpShipment(selectedOrder),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Could not link consignment.');
+      }
+      const updated = mapApiOrder(data.data as Record<string, unknown>);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setSelectedOrder(updated);
+      setMnpLinkInput('');
+    } catch (e) {
+      setMnpLinkError(e instanceof Error ? e.message : 'Request failed.');
+    } finally {
+      setMnpLinkLoading(false);
+    }
   };
 
   const getFilteredOrders = () => {
@@ -905,7 +992,8 @@ const OrdersPage = () => {
                   <div className="mb-3">
                     <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide">M&P Courier</h3>
                     <p className="mt-1 text-xs text-gray-600">
-                      Status and tracking are fetched live from M&P. Shipment cannot be changed from this dashboard.
+                      Tracking is fetched live from M&P. If you booked in the M&P portal, paste the consignment number
+                      below to link it to this order.
                     </p>
                   </div>
 
@@ -951,6 +1039,36 @@ const OrdersPage = () => {
                       </div>
                     )}
                   </dl>
+
+                  <div className="mt-4 border-t border-indigo-100 pt-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-2">
+                      {hasMnpShipment(selectedOrder) ? 'Update consignment' : 'Link M&P consignment'}
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="e.g. 14265595510009"
+                        value={mnpLinkInput}
+                        onChange={(e) => {
+                          setMnpLinkInput(e.target.value);
+                          if (mnpLinkError) setMnpLinkError(null);
+                        }}
+                        className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                      <button
+                        type="button"
+                        disabled={mnpLinkLoading}
+                        onClick={handleLinkMnpConsignment}
+                        className="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        {mnpLinkLoading ? 'Saving…' : 'Save consignment'}
+                      </button>
+                    </div>
+                    {mnpLinkError ? (
+                      <p className="mt-2 text-xs text-red-600">{mnpLinkError}</p>
+                    ) : null}
+                  </div>
 
                   {mnpTrackingEvents.length > 0 && (
                     <div className="mt-4 border-t border-indigo-100 pt-3">

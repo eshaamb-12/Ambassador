@@ -4,6 +4,7 @@ import Order from '@/backend/models/Order.model';
 import { requireFullAdmin } from '@/backend/lib/adminAuth';
 import { getDateRangeBounds, type OrderDateRange } from '@/utils/orderDateRange.util';
 import { syncMnpTrackingForOrders } from '@/lib/mnpSyncTracking';
+import { linkMnpConsignmentManually } from '@/lib/linkMnpConsignmentManually';
 
 /** GET /api/admin/orders — list all orders with optional filters */
 export async function GET(req: NextRequest) {
@@ -91,7 +92,16 @@ export async function PATCH(req: NextRequest) {
   try {
     await connectDB();
     const body = await req.json();
-    const { id, status, paymentStatus, notes, failedReason, deliveryDate } = body;
+    const {
+      id,
+      status,
+      paymentStatus,
+      notes,
+      failedReason,
+      deliveryDate,
+      mnpConsignmentNumber,
+      replaceMnpConsignment,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, message: 'Order id is required.' }, { status: 400 });
@@ -110,6 +120,20 @@ export async function PATCH(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    if (mnpConsignmentNumber !== undefined && String(mnpConsignmentNumber).trim()) {
+      try {
+        const linked = await linkMnpConsignmentManually(
+          { orderId: String(id) },
+          String(mnpConsignmentNumber),
+          { replaceExisting: Boolean(replaceMnpConsignment) },
+        );
+        return NextResponse.json({ success: true, data: linked.toObject() });
+      } catch (linkErr) {
+        const message = linkErr instanceof Error ? linkErr.message : 'Could not link consignment.';
+        return NextResponse.json({ success: false, message }, { status: 400 });
+      }
     }
 
     const update: Record<string, unknown> = {};

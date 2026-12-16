@@ -137,7 +137,13 @@ async function mnpFetchJson(url: string, init?: RequestInit): Promise<{ status: 
     try {
       body = JSON.parse(text);
     } catch {
-      throw new MnpCourierError('M&P Courier returned an invalid response.', res.status);
+      const preview = text.replace(/\s+/g, ' ').trim().slice(0, 160);
+      throw new MnpCourierError(
+        preview
+          ? `M&P Courier returned a non-JSON response (HTTP ${res.status}): ${preview}`
+          : `M&P Courier returned an empty or non-JSON response (HTTP ${res.status}). Check MNP_USERNAME, MNP_PASSWORD, MNP_ACCOUNT_NO, and MNP_API_BASE_URL.`,
+        res.status,
+      );
     }
   }
 

@@ -155,6 +155,7 @@ const OrdersPage = () => {
   const [mnpLinkInput, setMnpLinkInput] = useState('');
   const [mnpLinkLoading, setMnpLinkLoading] = useState(false);
   const [mnpLinkError, setMnpLinkError] = useState<string | null>(null);
+  const [mnpRetryLoading, setMnpRetryLoading] = useState(false);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -357,6 +358,50 @@ const OrdersPage = () => {
       mnpBookedAt: o.mnpBookedAt ? String(o.mnpBookedAt) : undefined,
       mnpBookingError: o.mnpBookingError ? String(o.mnpBookingError) : undefined,
     };
+  };
+
+  const handleRetryMnpBooking = async () => {
+    if (!selectedOrder) return;
+    setMnpRetryLoading(true);
+    setMnpLinkError(null);
+    try {
+      const res = await fetch('/api/shipping/mnp/book', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: selectedOrder.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(typeof data.message === 'string' ? data.message : 'M&P auto-book failed.');
+      }
+      const result = data.data as {
+        orderId: string;
+        consignmentNumber: string;
+        message: string;
+      };
+      const bookedAt = new Date().toISOString();
+      setSelectedOrder((sel) =>
+        sel && sel.id === result.orderId
+          ? {
+              ...sel,
+              mnpConsignmentNumber: result.consignmentNumber,
+              mnpOrderReferenceId: result.consignmentNumber,
+              mnpBookingMessage: result.message,
+              mnpBookingError: '',
+              mnpTrackingStatus: 'Booked',
+              mnpBookedAt: bookedAt,
+              status:
+                sel.status === 'processing' || sel.status === 'confirmed' ? 'shipped' : sel.status,
+            }
+          : sel,
+      );
+      await fetchOrders();
+    } catch (e) {
+      setMnpLinkError(e instanceof Error ? e.message : 'M&P booking request failed.');
+    } finally {
+      setMnpRetryLoading(false);
+    }
   };
 
   const handleLinkMnpConsignment = async () => {
@@ -1040,9 +1085,25 @@ const OrdersPage = () => {
                     )}
                   </dl>
 
+                  {!hasMnpShipment(selectedOrder) && selectedOrder.paymentStatus === 'paid' ? (
+                    <div className="mt-4 border-t border-indigo-100 pt-3">
+                      <p className="text-xs text-gray-600 mb-2">
+                        Auto-book failed or was skipped? Try booking again through the M&P API (same as checkout).
+                      </p>
+                      <button
+                        type="button"
+                        disabled={mnpRetryLoading || mnpLinkLoading}
+                        onClick={handleRetryMnpBooking}
+                        className="rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                      >
+                        {mnpRetryLoading ? 'Booking with M&P…' : 'Retry M&P auto-book'}
+                      </button>
+                    </div>
+                  ) : null}
+
                   <div className="mt-4 border-t border-indigo-100 pt-3">
                     <p className="text-xs font-medium uppercase tracking-wide text-gray-500 mb-2">
-                      {hasMnpShipment(selectedOrder) ? 'Update consignment' : 'Link M&P consignment'}
+                      {hasMnpShipment(selectedOrder) ? 'Update consignment' : 'Link M&P consignment (manual portal)'}
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <input

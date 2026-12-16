@@ -83,11 +83,6 @@ const BranchesGrid = ({ branches, intro: introProp, onGetDirections, onViewDetai
                     {branch.hours}
                   </li>
                 </ul>
-
-                <p className="mb-4 border-t border-gray-100 pt-3 text-xs text-gray-400">
-                  <span className="font-medium text-gray-600">Manager:</span> {branch.manager}
-                </p>
-
                 <div className="flex gap-2">
                   <button
                     type="button"

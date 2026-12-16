@@ -25,6 +25,30 @@ function productDetailsFromOrder(order: IOrder): string {
   return sanitizeMnpText(joined || 'Commercial kitchen equipment', 200);
 }
 
+/** Full delivery line for M&P (street + city + country), not street alone. */
+function mnpConsigneeAddressFromOrder(order: IOrder): string {
+  const { street, city, state, country } = order.shippingAddress;
+  const parts = [street, city, state, country || 'Pakistan'].map((p) => p?.trim()).filter(Boolean);
+  const combined = parts.join(', ');
+  return sanitizeMnpText(combined || street?.trim() || 'Pakistan', 200);
+}
+
+/** Match M&P city list when possible; if cities API fails, use checkout city (portal-style). */
+async function resolveMnpDestinationCity(cityRaw: string): Promise<string> {
+  const city = cityRaw?.trim();
+  if (!city) {
+    throw new MnpCourierError('Shipping city is required for M&P booking.');
+  }
+
+  try {
+    const mnpCities = await mnpGetCitiesAllCached();
+    return resolveMnpCityName(city, mnpCities);
+  } catch (err) {
+    console.error('[bookMnpShipmentForOrder] Get_Cities_All failed; using order city:', err);
+    return sanitizeMnpText(city, 100);
+  }
+}
+
 export function isMnpAutoBookEnabled(): boolean {
   const flag = process.env.MNP_AUTO_BOOK?.trim().toLowerCase();
   if (flag === 'false' || flag === '0' || flag === 'no') return false;
@@ -63,12 +87,11 @@ export async function bookMnpShipmentForOrder(
     options?.fallbackKgPerItem ? { fallbackKgPerItem: options.fallbackKgPerItem } : undefined,
   );
 
-  const mnpCities = await mnpGetCitiesAllCached();
-  const destinationCity = resolveMnpCityName(order.shippingAddress.city, mnpCities);
+  const destinationCity = await resolveMnpDestinationCity(order.shippingAddress.city);
 
   const booking = await mnpInsertBooking({
     consigneeName: order.customerName,
-    consigneeAddress: order.shippingAddress.street,
+    consigneeAddress: mnpConsigneeAddressFromOrder(order),
     consigneeMobNo: order.customerPhone,
     consigneeEmail: order.customerEmail,
     destinationCityName: destinationCity,

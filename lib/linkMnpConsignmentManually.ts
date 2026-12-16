@@ -1,3 +1,4 @@
+import type { HydratedDocument } from 'mongoose';
 import connectDB from '@/backend/config/db';
 import Order from '@/backend/models/Order.model';
 import type { IOrder } from '@/backend/models/Order.model';
@@ -20,7 +21,7 @@ export async function linkMnpConsignmentManually(
 
   await connectDB();
 
-  let order = null as Awaited<ReturnType<typeof Order.findById>>;
+  let order: HydratedDocument<IOrder> | null = null;
   if (lookup.orderId?.trim()) {
     order = await Order.findById(lookup.orderId.trim());
   } else if (lookup.orderNumber?.trim()) {

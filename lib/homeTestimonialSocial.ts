@@ -6,6 +6,8 @@ export const HOME_TESTIMONIAL_SOCIAL_PLATFORMS = [
   { id: 'tiktok', label: 'TikTok' },
   { id: 'x', label: 'X (Twitter)' },
   { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'threads', label: 'Threads' },
+  { id: 'pinterest', label: 'Pinterest' },
   { id: 'website', label: 'Website' },
   { id: 'other', label: 'Other' },
 ] as const;
@@ -48,6 +50,29 @@ function normalizePlatform(raw: unknown): HomeTestimonialSocialPlatform {
   const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (s === 'twitter') return 'x';
   return PLATFORM_IDS.has(s) ? (s as HomeTestimonialSocialPlatform) : 'other';
+}
+
+/** Guess platform from a pasted profile URL (admin convenience). */
+export function inferHomeTestimonialSocialPlatform(url: string): HomeTestimonialSocialPlatform {
+  const normalized = normalizeSocialUrl(url);
+  if (!normalized) return 'other';
+  let host = '';
+  try {
+    host = new URL(normalized).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return 'other';
+  }
+
+  if (host.includes('instagram.com')) return 'instagram';
+  if (host.includes('facebook.com') || host === 'fb.com' || host.endsWith('.fb.com')) return 'facebook';
+  if (host.includes('linkedin.com')) return 'linkedin';
+  if (host.includes('youtube.com') || host === 'youtu.be') return 'youtube';
+  if (host.includes('tiktok.com')) return 'tiktok';
+  if (host.includes('threads.net')) return 'threads';
+  if (host.includes('pinterest.com') || host.endsWith('.pin.it')) return 'pinterest';
+  if (host.includes('twitter.com') || host === 'x.com') return 'x';
+  if (host.includes('wa.me') || host.includes('whatsapp.com')) return 'whatsapp';
+  return 'website';
 }
 
 /** Admin payload → stored social links. */

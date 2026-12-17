@@ -9,6 +9,7 @@ import { VideoUploadField } from '@/admin/pages/pages-management/VideoUploadFiel
 import { getYouTubeEmbedUrl, isYoutubeVideoUrl } from '@/lib/galleryVideo.util';
 import {
   HOME_TESTIMONIAL_SOCIAL_PLATFORMS,
+  inferHomeTestimonialSocialPlatform,
   sanitizeHomeTestimonialSocialLinks,
   type HomeTestimonialSocialLink,
   type HomeTestimonialSocialPlatform,
@@ -328,15 +329,17 @@ export default function AdminHomeTestimonialsPage() {
         />
       </div>
       <VideoUploadField
-        label="Video"
-        hint="upload from PC or paste YouTube — required for the card"
+        label="Card video"
+        hint="upload from PC or paste a video URL (YouTube, Cloudinary, etc.) — required for the card"
         videoUrl={form.videoUrl}
         onChangeUrl={(videoUrl) => setForm((f) => ({ ...f, videoUrl }))}
       />
-      <div>
-        <label className="mb-1 block text-xs font-medium text-gray-600">Social media links</label>
-        <p className="mb-2 text-xs text-gray-500">
-          Optional. Add Instagram, Facebook, LinkedIn, YouTube, TikTok, X, WhatsApp, or any profile link (up to 8).
+      <div className="rounded-xl border border-[#0F4C69]/15 bg-[#0F4C69]/[0.03] p-3 sm:p-4">
+        <label className="mb-1 block text-xs font-semibold text-[#0F4C69]">Social profile links</label>
+        <p className="mb-2 text-xs text-gray-600">
+          Separate from the card video. Add any platform profile URL (Instagram, Facebook, LinkedIn, TikTok, X,
+          WhatsApp, Threads, Pinterest, or use Other for anything else) — up to 8 links. Icons appear under the name on
+          the home page.
         </p>
         <div className="space-y-2">
           {form.socialLinks.map((link, index) => (
@@ -365,18 +368,25 @@ export default function AdminHomeTestimonialsPage() {
                 ))}
               </select>
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 className={`${modalInputClass} min-w-0 flex-1`}
-                placeholder="https://instagram.com/…"
+                placeholder="https://instagram.com/username"
                 value={link.url}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const url = e.target.value;
                   setForm((f) => ({
                     ...f,
-                    socialLinks: f.socialLinks.map((row, i) =>
-                      i === index ? { ...row, url: e.target.value } : row,
-                    ),
-                  }))
-                }
+                    socialLinks: f.socialLinks.map((row, i) => {
+                      if (i !== index) return row;
+                      const platform =
+                        row.platform === 'other' && row.label?.trim()
+                          ? row.platform
+                          : inferHomeTestimonialSocialPlatform(url);
+                      return { ...row, url, platform };
+                    }),
+                  }));
+                }}
               />
               {link.platform === 'other' ? (
                 <input

@@ -31,6 +31,7 @@ interface MediaSlot   { url: string; file: File | null; preview: string; publicI
 
 export interface ProductFormData {
   name: string;
+  productModel: string;
   categories: string[];
   price: string | number;
   originalPrice: string | number;
@@ -243,6 +244,7 @@ const ProductViewModal: React.FC<{ product: any; onClose: () => void }> = ({ pro
 
   const productExport: ProductDetailExport = {
     name: p.name || 'Unnamed Product',
+    productModel: typeof p.productModel === 'string' ? p.productModel.trim() : '',
     slug: p.slug,
     status: p.status === 'active' ? 'Active' : 'Inactive',
     categories: categoryLabels,
@@ -515,9 +517,19 @@ const ProductViewModal: React.FC<{ product: any; onClose: () => void }> = ({ pro
             {/* ── RIGHT COLUMN ── */}
             <div className="p-6 space-y-5 bg-gray-50/50">
 
-              {/* Product Name + Status */}
+              {/* Product model, category, name + status */}
               <div>
-                <div className="flex items-start justify-between gap-2 mb-1">
+                {p.productModel?.trim() ? (
+                  <p className="text-xs font-medium tracking-wide text-gray-500 sm:text-sm">
+                    {String(p.productModel).trim()}
+                  </p>
+                ) : null}
+                {categoryLabels[0] && categoryLabels[0] !== '—' ? (
+                  <p className={`text-sm font-medium text-gray-900 ${p.productModel?.trim() ? 'mt-0.5' : ''}`}>
+                    {categoryLabels[0]}
+                  </p>
+                ) : null}
+                <div className="flex items-start justify-between gap-2 mb-1 mt-1">
                   <h1 className="text-lg font-bold text-gray-900 leading-tight">{p.name || 'Unnamed Product'}</h1>
                   <span className={`px-2.5 py-1 text-xs font-semibold rounded-full flex-shrink-0 ${
                     p.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600'
@@ -714,6 +726,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
   // ── Form ──
   const [form, setForm] = useState({
     name:            product?.name            || '',
+    productModel:    product?.productModel    || '',
     categoryIds:     categoryIdsFromProduct(product),
     price:           product?.price           ?? '',
     originalPrice:   product?.originalPrice   || '',
@@ -763,6 +776,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
     setProductCategoryFilter('');
     setForm({
       name: p?.name ?? '',
+      productModel: p?.productModel ?? '',
       categoryIds: categoryIdsFromProduct(p),
       price: p?.price ?? '',
       originalPrice: p?.originalPrice ?? '',
@@ -1016,6 +1030,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
 
       await onSave?.({
         name:            form.name.trim(),
+        productModel:    form.productModel.trim(),
         categories:      form.categoryIds,
         price:           form.price,
         originalPrice:   form.originalPrice,
@@ -1266,6 +1281,21 @@ const ProductModal: React.FC<ProductModalProps> = ({
           {/* ── Basic Info ── */}
           <div className="bg-gray-50 p-4 rounded-xl space-y-3">
             <h3 className="text-sm font-semibold text-gray-700">Basic Information</h3>
+
+            {/* Model code (storefront header) */}
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Product model / SKU</label>
+              <input
+                type="text"
+                value={form.productModel}
+                onChange={(e) => setForm((f) => ({ ...f, productModel: e.target.value }))}
+                placeholder="e.g. XEVL-2011-DPRS"
+                className={inputCls(false)}
+              />
+              <p className="mt-1 text-[11px] text-gray-400">
+                Optional. Shown on the product page above the category and product name (e.g. XEVL-2011-DPRS).
+              </p>
+            </div>
 
             {/* Name */}
             <div>

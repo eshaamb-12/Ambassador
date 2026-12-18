@@ -2,6 +2,8 @@ import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 
 export interface IProduct extends Document {
   name: string;
+  /** Manufacturer model / SKU shown above the product name on the storefront. */
+  productModel?: string;
   slug: string;
   categories: Types.ObjectId[];
   price?: number;
@@ -41,6 +43,12 @@ const productSchema = new Schema<IProduct>(
       trim: true,
       minlength: [2, 'Name must be at least 2 characters'],
       maxlength: [200, 'Name cannot exceed 200 characters'],
+    },
+    productModel: {
+      type: String,
+      trim: true,
+      maxlength: [120, 'Model code cannot exceed 120 characters'],
+      default: '',
     },
     slug: {
       type: String,

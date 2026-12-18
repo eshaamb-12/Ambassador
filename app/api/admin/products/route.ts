@@ -171,6 +171,7 @@ export async function POST(req: NextRequest) {
 
     const {
       name,
+      productModel,
       price,
       originalPrice,
       stock,
@@ -222,6 +223,7 @@ export async function POST(req: NextRequest) {
 
     const product = await Product.create({
       name: name.trim(),
+      productModel: typeof productModel === 'string' ? productModel.trim() : '',
       categories: toObjectIdArray(categoryIds),
       ...(pricing.price != null ? { price: pricing.price } : {}),
       originalPrice: pricing.originalPrice,

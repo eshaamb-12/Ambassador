@@ -507,15 +507,31 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
 
           <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-3">
-                  <h1 className="text-xl font-normal leading-snug text-gray-900 sm:text-2xl lg:text-[1.65rem]">
-                    {product.name}
-                  </h1>
+                  <div className="min-w-0">
+                    {product.productModel?.trim() ? (
+                      <p className="text-xs font-medium tracking-wide text-gray-500 sm:text-sm">
+                        {product.productModel.trim()}
+                      </p>
+                    ) : null}
+                    {primaryCat?.title ? (
+                      <p
+                        className={`text-sm font-medium text-gray-900 sm:text-base ${
+                          product.productModel?.trim() ? 'mt-0.5' : ''
+                        }`}
+                      >
+                        {primaryCat.title}
+                      </p>
+                    ) : null}
+                    <h1
+                      className={`text-xl font-bold leading-snug text-gray-900 sm:text-2xl lg:text-[1.65rem] ${
+                        product.productModel?.trim() || primaryCat?.title ? 'mt-1' : ''
+                      }`}
+                    >
+                      {product.name}
+                    </h1>
+                  </div>
                   <WishlistButton productId={product._id} variant="inline" iconClassName="w-5 h-5" />
                 </div>
-
-                {categoryLine ? (
-                  <p className="mt-1 text-sm text-[#0F4C69]">{categoryLine}</p>
-                ) : null}
 
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   <ProductRatingDropdown

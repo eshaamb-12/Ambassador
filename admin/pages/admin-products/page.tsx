@@ -16,6 +16,7 @@ import PageLoader from '@/components/ui/PageLoader';
 interface Product {
   _id: string;
   name: string;
+  productModel?: string;
   slug: string;
   categories: Array<{ _id: string; title: string } | string>;
   price: number;

@@ -19,6 +19,7 @@ export type PublicProductDetail = {
   _id: string;
   slug?: string;
   name: string;
+  productModel?: string;
   about: string;
   price?: number;
   originalPrice: number;
@@ -86,6 +87,8 @@ export async function getPublicProductDetail(identifier: string): Promise<GetPub
     _id: productId,
     slug: product.slug,
     name: product.name,
+    productModel:
+      typeof product.productModel === 'string' ? product.productModel.trim() : '',
     about: product.about ?? '',
     price: product.price,
     originalPrice: product.originalPrice ?? 0,

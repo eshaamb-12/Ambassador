@@ -17,6 +17,7 @@ type JsPdfWithAutoTable = jsPDF & { lastAutoTable?: { finalY: number } };
 
 export type ProductDetailExport = {
   name: string;
+  productModel?: string;
   slug?: string;
   status: string;
   categories: string[];
@@ -271,6 +272,12 @@ function buildPrintHtml(product: ProductDetailExport): string {
       <div class="right">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
           <div>
+            ${
+              product.productModel?.trim()
+                ? `<p class="muted" style="margin:0 0 4px;font-size:12px;font-weight:500;">${escapeHtml(product.productModel.trim())}</p>`
+                : ''
+            }
+            ${product.categories[0] ? `<p style="margin:0 0 4px;font-size:14px;font-weight:500;color:#111827;">${escapeHtml(product.categories[0])}</p>` : ''}
             <h2 class="name">${escapeHtml(product.name)}</h2>
             ${product.slug ? `<p class="slug">${escapeHtml(product.slug)}</p>` : ''}
           </div>

@@ -75,6 +75,7 @@ export async function PATCH(
 
     const {
       name,
+      productModel,
       price,
       originalPrice,
       stock,
@@ -97,6 +98,9 @@ export async function PATCH(
     } = body;
 
     if (name !== undefined) product.name = name.trim();
+    if (productModel !== undefined) {
+      product.productModel = typeof productModel === 'string' ? productModel.trim() : '';
+    }
 
     const nextCategoryIds =
       body.categories !== undefined || body.category !== undefined

@@ -3,6 +3,7 @@ export type PublicListingProduct = {
   _id: string;
   slug?: string;
   name: string;
+  productModel?: string;
   about?: string;
   price?: number;
   originalPrice: number;

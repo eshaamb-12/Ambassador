@@ -33,6 +33,7 @@ import { useStorefrontCategories } from '@/hooks/useStorefrontCategories';
 import { PRODUCT_PLACEHOLDER } from '@/utils/productMedia.util';
 import { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/lib/productListing.constants';
 import type { PublicListingProduct } from '@/lib/productListing.types';
+import { resolveProductModelCode } from '@/lib/productModel.util';
 import type { StorefrontCategory } from '@/lib/storefrontCategories';
 
 interface ApiCategoryRef {
@@ -45,6 +46,7 @@ interface ApiProductRow {
   _id: string;
   slug?: string;
   name: string;
+  productModel?: string;
   about?: string;
   price?: number;
   originalPrice: number;
@@ -62,6 +64,7 @@ interface Product {
   _id: string;
   slug?: string;
   name: string;
+  productModel: string;
   description: string;
   category: string;
   categorySlug: string | undefined;
@@ -94,10 +97,14 @@ function mapApiToProduct(p: ApiProductRow): Product {
   const feat = Array.isArray(p.features) ? p.features : [];
   const featured =
     feat.includes('best_seller') || feat.includes('new_arrival');
+  const specs = p.specifications ?? {};
+  const productModel = resolveProductModelCode(p.productModel, specs).trim();
+
   return {
     _id: String(p._id),
     slug: p.slug?.trim().toLowerCase() || undefined,
     name: p.name,
+    productModel,
     description: (p.about ?? '').trim(),
     category,
     categorySlug: categorySlug || undefined,
@@ -225,6 +232,9 @@ function usesAllCatalogCategoryOrder(activeCategory: string, sortBy: string): bo
       </div>
 
       <div className="min-w-0 flex-1">
+        {product.productModel ? (
+          <p className="mb-1 text-sm font-semibold text-gray-900 sm:text-base">{product.productModel}</p>
+        ) : null}
         <Link href={detailHref} className="block">
           <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#0F4C69] hover:text-[#E36630] hover:underline sm:text-lg md:text-xl">
             {product.name}

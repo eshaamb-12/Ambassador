@@ -28,6 +28,7 @@ import {
 import { orderedSpecificationEntries } from '@/lib/productSpecifications';
 import ProductFaqSection from '@/components/products/ProductFaqSection';
 import { productHasCustomization, productHasListedPrice } from '@/lib/productFeatures';
+import { resolveProductModelCode } from '@/lib/productModel.util';
 import type {
   PublicProductDetail,
   PublicProductReview,
@@ -372,6 +373,13 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
   const categoryLine = product?.categories?.map((c) => c.title).filter(Boolean).join(' · ');
   const primaryCat = product?.categories?.[0];
   const brandTags = product ? normalizeBrandTags(product.brands) : [];
+  const displayProductModel = useMemo(
+    () =>
+      product
+        ? resolveProductModelCode(product.productModel, product.specifications).trim()
+        : '',
+    [product],
+  );
 
   const buildCartItem = () => {
     if (!product) return null;
@@ -508,15 +516,13 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
           <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    {product.productModel?.trim() ? (
-                      <p className="text-xs font-medium tracking-wide text-gray-500 sm:text-sm">
-                        {product.productModel.trim()}
-                      </p>
+                    {displayProductModel ? (
+                      <p className="text-sm font-semibold text-gray-900 sm:text-base">{displayProductModel}</p>
                     ) : null}
                     {primaryCat?.title ? (
                       <p
                         className={`text-sm font-medium text-gray-900 sm:text-base ${
-                          product.productModel?.trim() ? 'mt-0.5' : ''
+                          displayProductModel ? 'mt-0.5' : ''
                         }`}
                       >
                         {primaryCat.title}
@@ -524,7 +530,7 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
                     ) : null}
                     <h1
                       className={`text-xl font-bold leading-snug text-gray-900 sm:text-2xl lg:text-[1.65rem] ${
-                        product.productModel?.trim() || primaryCat?.title ? 'mt-1' : ''
+                        displayProductModel || primaryCat?.title ? 'mt-1' : ''
                       }`}
                     >
                       {product.name}

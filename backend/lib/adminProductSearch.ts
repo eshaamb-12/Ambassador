@@ -31,6 +31,7 @@ function searchOrConditions(trimmedSearch: string): Record<string, unknown>[] {
   const escaped = escapeRegex(trimmedSearch);
   const orConditions: Record<string, unknown>[] = [
     { name: { $regex: escaped, $options: 'i' } },
+    { productModel: { $regex: escaped, $options: 'i' } },
     { slug: { $regex: escaped, $options: 'i' } },
     { metaTitle: { $regex: escaped, $options: 'i' } },
     { about: { $regex: escaped, $options: 'i' } },
@@ -60,6 +61,7 @@ function searchOrConditions(trimmedSearch: string): Record<string, unknown>[] {
       $and: tokens.map((token) => ({
         $or: [
           { name: { $regex: escapeRegex(token), $options: 'i' } },
+          { productModel: { $regex: escapeRegex(token), $options: 'i' } },
           { slug: { $regex: escapeRegex(token), $options: 'i' } },
         ],
       })),
@@ -143,14 +145,23 @@ function levenshtein(a: string, b: string): number {
   return row[b.length];
 }
 
-export function productSearchRelevanceScore(query: string, name: string, slug: string): number {
+export function productSearchRelevanceScore(
+  query: string,
+  name: string,
+  slug: string,
+  productModel = '',
+): number {
   const q = query.toLowerCase().trim();
   const n = name.toLowerCase();
   const s = slug.toLowerCase();
+  const m = productModel.toLowerCase().trim();
   if (!q) return 0;
 
+  if (m && m === q) return 200;
   if (n === q || s === q) return 200;
+  if (m && m.startsWith(q)) return 155;
   if (n.startsWith(q)) return 150;
+  if (m && m.includes(q)) return 125;
   if (n.includes(q)) return 120;
   if (s.includes(q)) return 110;
 
@@ -189,6 +200,7 @@ type ProductSearchCandidate = {
   _id: mongoose.Types.ObjectId;
   name?: string;
   slug?: string;
+  productModel?: string;
 };
 
 export async function fuzzyAdminProductIds(
@@ -206,7 +218,7 @@ export async function fuzzyAdminProductIds(
   const scored = candidates
     .map((p) => ({
       id: p._id,
-      score: productSearchRelevanceScore(q, p.name ?? '', p.slug ?? ''),
+      score: productSearchRelevanceScore(q, p.name ?? '', p.slug ?? '', p.productModel ?? ''),
     }))
     .filter((x) => x.score >= ADMIN_SEARCH_MIN_SCORE)
     .sort((a, b) => b.score - a.score);
@@ -229,7 +241,7 @@ export function rankProductCandidatesBySearch(
   const scored = candidates
     .map((p) => ({
       id: p._id,
-      score: productSearchRelevanceScore(q, p.name ?? '', p.slug ?? ''),
+      score: productSearchRelevanceScore(q, p.name ?? '', p.slug ?? '', p.productModel ?? ''),
     }))
     .filter((x) => x.score >= minScore)
     .sort((a, b) => b.score - a.score);

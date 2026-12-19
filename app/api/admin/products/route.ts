@@ -23,6 +23,7 @@ import {
 import { parseWeightKg } from '@/lib/shippingQuote';
 import { revalidateStorefrontProduct } from '@/lib/server/revalidateStorefrontProduct';
 import { sanitizeProductVideosPayload } from '@/backend/lib/sanitizeProductVideos';
+import { normalizeStoredProductModel } from '@/lib/productModel.util';
 import mongoose from 'mongoose';
 
 const FUZZY_CANDIDATE_CAP = 4000;
@@ -94,14 +95,16 @@ export async function GET(req: NextRequest) {
       let ranked: { ids: mongoose.Types.ObjectId[]; total: number };
 
       if (strictTotal > 0) {
-        const candidates = await Product.find(filter, { name: 1, slug: 1 })
+        const candidates = await Product.find(filter, { name: 1, slug: 1, productModel: 1 })
           .limit(FUZZY_CANDIDATE_CAP)
           .lean();
         ranked = rankProductCandidatesBySearch(trimmedSearch, candidates, skip, limit);
       } else {
         ranked = await fuzzyAdminProductIds(
           (baseFilter) =>
-            Product.find(baseFilter, { name: 1, slug: 1 }).limit(FUZZY_CANDIDATE_CAP).lean(),
+            Product.find(baseFilter, { name: 1, slug: 1, productModel: 1 })
+              .limit(FUZZY_CANDIDATE_CAP)
+              .lean(),
           baseFilterWithoutSearch,
           trimmedSearch,
           skip,
@@ -221,9 +224,15 @@ export async function POST(req: NextRequest) {
 
     const sanitizedVideos = sanitizeProductVideosPayload(videos, videoPublicIds);
 
+    const specs = (specifications ?? {}) as Record<string, string>;
+    const storedModel = normalizeStoredProductModel(
+      typeof productModel === 'string' ? productModel : '',
+      specs,
+    );
+
     const product = await Product.create({
       name: name.trim(),
-      productModel: typeof productModel === 'string' ? productModel.trim() : '',
+      productModel: storedModel,
       categories: toObjectIdArray(categoryIds),
       ...(pricing.price != null ? { price: pricing.price } : {}),
       originalPrice: pricing.originalPrice,
@@ -235,7 +244,7 @@ export async function POST(req: NextRequest) {
       imagePublicIds: imagePublicIds ?? [],
       videos: sanitizedVideos.videos,
       videoPublicIds: sanitizedVideos.videoPublicIds,
-      specifications: specifications ?? {},
+      specifications: specs,
       specificationOrder: Array.isArray(specificationOrder)
         ? specificationOrder.map((k: unknown) => String(k).trim()).filter(Boolean)
         : [],

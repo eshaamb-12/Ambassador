@@ -20,6 +20,7 @@ import { requireAdmin, requireFullAdmin, rejectManagerStatusChange } from '@/bac
 import { parseWeightKg } from '@/lib/shippingQuote';
 import { revalidateStorefrontProduct } from '@/lib/server/revalidateStorefrontProduct';
 import { sanitizeProductVideosPayload } from '@/backend/lib/sanitizeProductVideos';
+import { normalizeStoredProductModel } from '@/lib/productModel.util';
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -182,6 +183,11 @@ export async function PATCH(
       product.videos = sanitizedVideos.videos;
       product.videoPublicIds = sanitizedVideos.videoPublicIds;
     }
+
+    product.productModel = normalizeStoredProductModel(
+      product.productModel,
+      (product.specifications ?? {}) as Record<string, string>,
+    );
 
     await product.save();
     const populated = await product.populate([{ path: 'categories', select: 'title slug' }]);

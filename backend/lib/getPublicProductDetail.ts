@@ -6,6 +6,7 @@ import {
 } from '@/backend/lib/findPublicProduct';
 import { resolveProductImages } from '@/utils/productMedia.util';
 import { orderProductSpecifications } from '@/lib/productSpecifications';
+import { resolveProductModelCode } from '@/lib/productModel.util';
 
 export type PublicProductReview = {
   _id: string;
@@ -87,8 +88,10 @@ export async function getPublicProductDetail(identifier: string): Promise<GetPub
     _id: productId,
     slug: product.slug,
     name: product.name,
-    productModel:
-      typeof product.productModel === 'string' ? product.productModel.trim() : '',
+    productModel: resolveProductModelCode(
+      typeof product.productModel === 'string' ? product.productModel : '',
+      specifications,
+    ),
     about: product.about ?? '',
     price: product.price,
     originalPrice: product.originalPrice ?? 0,

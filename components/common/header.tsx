@@ -24,6 +24,7 @@ type SearchSuggestion = {
   _id: string;
   slug?: string;
   name: string;
+  productModel?: string;
   images: string[];
   categories?: Array<{ title?: string; slug?: string } | string>;
 };
@@ -683,6 +684,11 @@ const Header = () => {
                                   />
                                 </div>
                                 <div className="min-w-0 flex-1">
+                                  {product.productModel?.trim() ? (
+                                    <p className="truncate text-sm font-semibold text-gray-900">
+                                      {product.productModel.trim()}
+                                    </p>
+                                  ) : null}
                                   <p className="truncate text-sm font-medium text-gray-900">{product.name}</p>
                                   {category ? (
                                     <p className="truncate text-xs text-gray-500">{category}</p>

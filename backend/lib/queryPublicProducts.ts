@@ -6,6 +6,10 @@ import { resolveProductImages } from '@/utils/productMedia.util';
 import { sortPopulatedCategories } from '@/lib/storefrontCategories';
 import { MAIN_CATALOG_FILTER, USED_EQUIPMENT_FILTER } from '@/backend/lib/productTypeFilters';
 import { resolveCategoryWisePageIds } from '@/backend/lib/categoryWiseListingSort';
+import {
+  resolveProductModelCode,
+  specificationModelSearchClauses,
+} from '@/lib/productModel.util';
 import { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/lib/productListing.constants';
 import type { PublicListingProduct } from '@/lib/productListing.types';
 
@@ -41,6 +45,7 @@ function escapeRegex(s: string) {
 
 const LISTING_PROJECTION = {
   name: 1,
+  productModel: 1,
   slug: 1,
   price: 1,
   originalPrice: 1,
@@ -53,6 +58,7 @@ const LISTING_PROJECTION = {
   imagePublicIds: 1,
   createdAt: 1,
   about: 1,
+  specifications: 1,
 };
 
 const AGG_CATEGORY_LOOKUP = [
@@ -87,9 +93,19 @@ function enrichListingProduct(p: Record<string, unknown> & { _id: unknown }) {
     images: p.images,
     imagePublicIds: p.imagePublicIds,
   });
+  const specs =
+    p.specifications && typeof p.specifications === 'object'
+      ? (p.specifications as Record<string, string>)
+      : {};
+  const productModel = resolveProductModelCode(
+    typeof p.productModel === 'string' ? p.productModel : '',
+    specs,
+  );
+
   return {
     ...p,
     _id: String(p._id),
+    ...(productModel ? { productModel } : {}),
     images: resolved.length ? [resolved[0]] : [],
     categories: sortPopulatedCategories(
       Array.isArray(p.categories) ? (p.categories as { sortOrder?: number; title?: string }[]) : [],
@@ -171,19 +187,25 @@ export async function queryPublicProducts(input: PublicProductsQuery): Promise<P
   }
 
   if (search) {
-    const nameCondition = { name: { $regex: escapeRegex(search), $options: 'i' } };
+    const escaped = escapeRegex(search);
+    const regex = { $regex: escaped, $options: 'i' as const };
+    const textMatches = [
+      { name: regex },
+      { productModel: regex },
+      ...specificationModelSearchClauses(regex),
+    ];
 
     const matchingCats = await Category.find({
-      title: { $regex: escapeRegex(search), $options: 'i' },
+      title: regex,
       $nor: [{ status: { $regex: /^inactive$/i } }],
     })
       .select('_id')
       .lean();
 
     if (matchingCats.length > 0) {
-      filter.$or = [nameCondition, { categories: { $in: matchingCats.map((c) => c._id) } }];
+      filter.$or = [...textMatches, { categories: { $in: matchingCats.map((c) => c._id) } }];
     } else {
-      filter.name = nameCondition.name;
+      filter.$or = textMatches;
     }
   }
 

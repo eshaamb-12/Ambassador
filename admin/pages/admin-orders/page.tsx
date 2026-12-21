@@ -65,6 +65,7 @@ interface Order {
   mnpBookingMessage?: string;
   mnpBookedAt?: string;
   mnpBookingError?: string;
+  mnpTrackingError?: string;
 }
 
 interface OrderItem {
@@ -156,6 +157,7 @@ const OrdersPage = () => {
   const [mnpLinkLoading, setMnpLinkLoading] = useState(false);
   const [mnpLinkError, setMnpLinkError] = useState<string | null>(null);
   const [mnpRetryLoading, setMnpRetryLoading] = useState(false);
+  const [mnpTrackingFetchError, setMnpTrackingFetchError] = useState<string | null>(null);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -225,6 +227,7 @@ const OrdersPage = () => {
         mnpBookingMessage: o.mnpBookingMessage ?? '',
         mnpBookedAt: o.mnpBookedAt,
         mnpBookingError: o.mnpBookingError ?? '',
+        mnpTrackingError: o.mnpTrackingError ?? '',
       };
       });
       setOrders(mapped);
@@ -242,6 +245,7 @@ const OrdersPage = () => {
 
   useEffect(() => {
     setMnpTrackingEvents([]);
+    setMnpTrackingFetchError(null);
   }, [selectedOrder?.id, showViewModal]);
 
   useEffect(() => {
@@ -252,27 +256,50 @@ const OrdersPage = () => {
 
     (async () => {
       setMnpTrackingLoading(true);
+      setMnpTrackingFetchError(null);
       try {
         const res = await fetch(`/api/shipping/mnp/track?orderId=${encodeURIComponent(orderId)}`, {
           credentials: 'include',
         });
         const data = await res.json();
-        if (cancelled || !data.success) return;
+        if (cancelled) return;
+
+        if (!data.success) {
+          setMnpTrackingFetchError(data.message || 'Could not load M&P tracking.');
+          if (data.message) {
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === orderId ? { ...o, mnpTrackingError: String(data.message) } : o,
+              ),
+            );
+            setSelectedOrder((sel) =>
+              sel?.id === orderId ? { ...sel, mnpTrackingError: String(data.message) } : sel,
+            );
+          }
+          return;
+        }
 
         const events = Array.isArray(data.data?.events) ? data.data.events : [];
         setMnpTrackingEvents(events);
+        setMnpTrackingFetchError(null);
 
         const trackingStatus = data.data?.trackingStatus?.trim();
         if (trackingStatus) {
           setOrders((prev) =>
-            prev.map((o) => (o.id === orderId ? { ...o, mnpTrackingStatus: trackingStatus } : o)),
+            prev.map((o) =>
+              o.id === orderId
+                ? { ...o, mnpTrackingStatus: trackingStatus, mnpTrackingError: '' }
+                : o,
+            ),
           );
           setSelectedOrder((sel) =>
-            sel?.id === orderId ? { ...sel, mnpTrackingStatus: trackingStatus } : sel,
+            sel?.id === orderId
+              ? { ...sel, mnpTrackingStatus: trackingStatus, mnpTrackingError: '' }
+              : sel,
           );
         }
       } catch {
-        /* non-fatal */
+        if (!cancelled) setMnpTrackingFetchError('Network error while loading M&P tracking.');
       } finally {
         if (!cancelled) setMnpTrackingLoading(false);
       }
@@ -1037,8 +1064,9 @@ const OrdersPage = () => {
                   <div className="mb-3">
                     <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide">M&P Courier</h3>
                     <p className="mt-1 text-xs text-gray-600">
-                      Tracking is fetched live from M&P. If you booked in the M&P portal, paste the consignment number
-                      below to link it to this order.
+                      Tracking is verified live with M&P when you link or refresh. Paste the consignment from the portal;
+                      if a digit was missed we try to match the correct number automatically. Auto-book after payment
+                      uses the same tracking sync.
                     </p>
                   </div>
 
@@ -1047,6 +1075,12 @@ const OrdersPage = () => {
                       M&P booking note: {selectedOrder.mnpBookingError}
                     </p>
                   )}
+
+                  {hasText(selectedOrder.mnpTrackingError) || mnpTrackingFetchError ? (
+                    <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+                      M&P tracking: {mnpTrackingFetchError || selectedOrder.mnpTrackingError}
+                    </p>
+                  ) : null}
 
                   {mnpTrackingLoading && (
                     <p className="mb-3 text-xs text-indigo-700">Loading latest status from M&P…</p>

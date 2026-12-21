@@ -10,6 +10,7 @@ import {
   sanitizeMnpText,
 } from '@/lib/mnpCourier';
 import { computeOrderWeightKg, ShippingQuoteError } from '@/lib/shippingQuote';
+import { syncMnpTrackingForOrder } from '@/lib/mnpSyncTracking';
 
 export type MnpBookOrderResult = {
   orderId: string;
@@ -117,6 +118,12 @@ export async function bookMnpShipmentForOrder(
   }
 
   await order.save();
+
+  try {
+    await syncMnpTrackingForOrder(String(order._id));
+  } catch (syncErr) {
+    console.error('[bookMnpShipmentForOrder] tracking sync failed:', syncErr);
+  }
 
   return {
     orderId: String(order._id),

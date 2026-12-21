@@ -47,6 +47,7 @@ export interface IOrder extends Document {
   mnpBookingMessage?: string;
   mnpBookedAt?: Date;
   mnpBookingError?: string;
+  mnpTrackingError?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -124,6 +125,7 @@ const orderSchema = new Schema<IOrder>(
     mnpBookingMessage: { type: String, trim: true },
     mnpBookedAt: { type: Date },
     mnpBookingError: { type: String, trim: true },
+    mnpTrackingError: { type: String, trim: true },
   },
   { timestamps: true }
 );

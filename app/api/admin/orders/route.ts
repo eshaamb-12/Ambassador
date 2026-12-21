@@ -5,6 +5,7 @@ import { requireFullAdmin } from '@/backend/lib/adminAuth';
 import { getDateRangeBounds, type OrderDateRange } from '@/utils/orderDateRange.util';
 import { syncMnpTrackingForOrders } from '@/lib/mnpSyncTracking';
 import { linkMnpConsignmentManually } from '@/lib/linkMnpConsignmentManually';
+import { MnpCourierError } from '@/lib/mnpCourier';
 
 /** GET /api/admin/orders — list all orders with optional filters */
 export async function GET(req: NextRequest) {
@@ -131,7 +132,10 @@ export async function PATCH(req: NextRequest) {
         );
         return NextResponse.json({ success: true, data: linked.toObject() });
       } catch (linkErr) {
-        const message = linkErr instanceof Error ? linkErr.message : 'Could not link consignment.';
+        const message =
+          linkErr instanceof MnpCourierError || linkErr instanceof Error
+            ? linkErr.message
+            : 'Could not link consignment.';
         return NextResponse.json({ success: false, message }, { status: 400 });
       }
     }

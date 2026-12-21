@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/backend/config/db';
+import Order from '@/backend/models/Order.model';
 import { requireAdmin } from '@/backend/lib/adminAuth';
 import { isMnpConfigured, mnpTrackConsignment, MnpCourierError } from '@/lib/mnpCourier';
 import { syncMnpTrackingForOrder } from '@/lib/mnpSyncTracking';
@@ -24,11 +26,33 @@ export async function GET(req: NextRequest) {
     const orderId = searchParams.get('orderId')?.trim() ?? '';
 
     if (orderId) {
+      await connectDB();
+      const existing = await Order.findById(orderId)
+        .select('mnpConsignmentNumber mnpOrderReferenceId mnpTrackingError')
+        .lean();
+      if (!existing?.mnpConsignmentNumber && !existing?.mnpOrderReferenceId) {
+        return NextResponse.json(
+          { success: false, message: 'No M&P consignment linked to this order yet.' },
+          { status: 404 },
+        );
+      }
+
       const { tracking } = await syncMnpTrackingForOrder(orderId);
       if (!tracking) {
+        const refreshed = await Order.findById(orderId)
+          .select('mnpConsignmentNumber mnpTrackingError')
+          .lean();
         return NextResponse.json(
-          { success: false, message: 'No M&P consignment found for this order.' },
-          { status: 404 },
+          {
+            success: false,
+            message:
+              refreshed?.mnpTrackingError?.trim() ||
+              'M&P tracking could not be loaded. Re-paste the consignment from the portal (check every digit).',
+            data: {
+              consignmentNumber: refreshed?.mnpConsignmentNumber,
+            },
+          },
+          { status: 422 },
         );
       }
       return NextResponse.json({ success: true, data: tracking });

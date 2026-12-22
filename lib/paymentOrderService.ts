@@ -14,7 +14,7 @@ import {
   resolveCheckoutLineItems,
 } from '@/utils/orderItems.util';
 import { syncUserContactFromCheckout } from '@/utils/syncUserContact.util';
-import { sendOrderConfirmationEmail } from '@/utils/email.util';
+import { sendNewPaidOrderEmails } from '@/lib/sendNewPaidOrderEmails';
 import { tryAutoBookMnpShipment } from '@/lib/mnpBookOrder';
 import { getUserIdFromRequest } from '@/utils/authSession.util';
 import mongoose from 'mongoose';
@@ -302,30 +302,13 @@ async function createPaidOrderFromSession(
 
     await tryAutoBookMnpShipment(String(order._id));
 
-    if (order.customerEmail) {
-      try {
-        await sendOrderConfirmationEmail({
-          customerName: order.customerName,
-          customerEmail: order.customerEmail,
-          orderNumber: order.orderNumber,
-          paymentId,
-          paidAt: paidAt.toISOString(),
-          items: order.items.map((item) => ({
-            productName: item.productName,
-            quantity: item.quantity,
-            price: item.price,
-            total: item.total,
-          })),
-          subtotal: order.subtotal,
-          deliveryCharges: order.deliveryCharges,
-          totalAmount: order.totalAmount,
-          shippingAddress: order.shippingAddress,
-          deliveryNotes: order.deliveryNotes ?? '',
-          paymentMethod: gatewayMethod,
-        });
-      } catch (emailErr) {
-        console.error('[createPaidOrderFromSession] confirmation email failed:', emailErr);
+    try {
+      const fresh = await Order.findById(order._id);
+      if (fresh) {
+        await sendNewPaidOrderEmails(fresh, gatewayMethod);
       }
+    } catch (emailErr) {
+      console.error('[createPaidOrderFromSession] order emails failed:', emailErr);
     }
 
     return {

@@ -18,7 +18,8 @@ import { enrichOrderItemsList, mapRawOrderItem } from '@/utils/orderItems.util';
 
 import { syncUserContactFromCheckout } from '@/utils/syncUserContact.util';
 
-import { sendOrderConfirmationEmail } from '@/utils/email.util';
+import { sendNewPaidOrderEmails } from '@/lib/sendNewPaidOrderEmails';
+import { tryAutoBookMnpShipment } from '@/lib/mnpBookOrder';
 
 import type { IOrderItem } from '@/backend/models/Order.model';
 
@@ -377,72 +378,16 @@ export async function POST(req: NextRequest) {
 
 
 
-    if (paymentStatus === 'paid' && normalizedEmail) {
-
+    if (paymentStatus === 'paid') {
       try {
-
-        const emailResult = await sendOrderConfirmationEmail({
-
-          customerName: customerInfo.name,
-
-          customerEmail: normalizedEmail,
-
-          orderNumber: orderId,
-
-          paymentId: paymentId ?? transactionId,
-
-          paidAt: paidAt ?? new Date().toISOString(),
-
-          items: items.map((item) => ({
-
-            productName: item.productName,
-
-            quantity: item.quantity,
-
-            price: item.price,
-
-            total: item.total,
-
-          })),
-
-          subtotal,
-
-          deliveryCharges,
-
-          totalAmount,
-
-          shippingAddress: {
-
-            street: street || customerInfo.address || 'N/A',
-
-            city: city || 'N/A',
-
-            country: 'Pakistan',
-
-          },
-
-          deliveryNotes: orderData?.deliveryNotes ?? '',
-
-          paymentMethod: methodLabel,
-
-        });
-
-        if (!emailResult.ok) {
-
-          console.error(
-
-            `[POST /api/orders] confirmation email failed for ${normalizedEmail}: ${emailResult.error}`
-
-          );
-
+        await tryAutoBookMnpShipment(String(order._id));
+        const fresh = await Order.findById(order._id);
+        if (fresh) {
+          await sendNewPaidOrderEmails(fresh, methodLabel);
         }
-
       } catch (emailErr) {
-
-        console.error('[POST /api/orders] confirmation email failed:', emailErr);
-
+        console.error('[POST /api/orders] order emails failed:', emailErr);
       }
-
     }
 
 

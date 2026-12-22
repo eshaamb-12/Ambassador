@@ -16,7 +16,7 @@ export interface ContactFormResponse {
   errors?: Record<string, string>;
 }
 
-/** Submit contact / book-visit form — delivers to CONTACT_INBOX_EMAIL (default info@ambassador.pk). */
+/** Submit contact / book-visit form — delivers to CONTACT_INBOX_EMAIL (default inquiry / SMTP_USER). */
 export async function submitContactForm(data: ContactFormData): Promise<ContactFormResponse> {
   const res = await fetch('/api/contact', {
     method: 'POST',

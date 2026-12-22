@@ -10,7 +10,8 @@ import {
 } from '@/lib/paymentGateway';
 import { enrichOrderItemsList, mapRawOrderItem } from '@/utils/orderItems.util';
 import { syncUserContactFromCheckout } from '@/utils/syncUserContact.util';
-import { sendOrderConfirmationEmail } from '@/utils/email.util';
+import { sendNewPaidOrderEmails } from '@/lib/sendNewPaidOrderEmails';
+import { tryAutoBookMnpShipment } from '@/lib/mnpBookOrder';
 import { validateCardPayment } from '@/utils/paymentCard.util';
 import { getUserIdFromRequest } from '@/utils/authSession.util';
 import type { IOrderItem } from '@/backend/models/Order.model';
@@ -186,34 +187,14 @@ export async function POST(req: NextRequest) {
       deliveryNotes: orderData?.deliveryNotes ?? '',
     });
 
-    if (normalizedEmail) {
-      try {
-        await sendOrderConfirmationEmail({
-          customerName: customerInfo.name,
-          customerEmail: normalizedEmail,
-          orderNumber: orderId,
-          paymentId: payId,
-          paidAt: new Date().toISOString(),
-          items: items.map((item) => ({
-            productName: item.productName,
-            quantity: item.quantity,
-            price: item.price,
-            total: item.total,
-          })),
-          subtotal,
-          deliveryCharges,
-          totalAmount,
-          shippingAddress: {
-            street: street || customerInfo.address || 'N/A',
-            city: city || 'N/A',
-            country: 'Pakistan',
-          },
-          deliveryNotes: orderData?.deliveryNotes ?? '',
-          paymentMethod: gatewayMethod,
-        });
-      } catch (emailErr) {
-        console.error('[POST /api/payment/process] confirmation email failed:', emailErr);
+    try {
+      await tryAutoBookMnpShipment(String(order._id));
+      const fresh = await Order.findById(order._id);
+      if (fresh) {
+        await sendNewPaidOrderEmails(fresh, gatewayMethod);
       }
+    } catch (emailErr) {
+      console.error('[POST /api/payment/process] order emails failed:', emailErr);
     }
 
     return NextResponse.json({

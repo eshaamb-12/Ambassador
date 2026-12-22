@@ -318,8 +318,35 @@ const CONTACT_SUBJECT_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
+/**
+ * Mailbox that receives form submissions, job applications, and order alerts.
+ * Defaults to SMTP_USER (e.g. inquiry@ambassador.pk), not the public site address.
+ */
 export function getContactInboxEmail(): string {
-  return (process.env.CONTACT_INBOX_EMAIL ?? 'info@ambassador.pk').trim();
+  return (
+    process.env.CONTACT_INBOX_EMAIL?.trim() ||
+    process.env.SMTP_USER?.trim() ||
+    'inquiry@ambassador.pk'
+  ).toLowerCase();
+}
+
+/** Shown on the website / in customer emails (info@); not necessarily the SMTP inbox. */
+export function getPublicDisplayEmail(): string {
+  return (process.env.PUBLIC_CONTACT_EMAIL ?? 'info@ambassador.pk').trim();
+}
+
+/** Inbox for new-order admin alerts (same operational mailbox as contact forms). */
+export function getOrderNotificationInboxEmail(): string {
+  return (
+    process.env.ORDER_NOTIFICATION_EMAIL?.trim() ||
+    getContactInboxEmail()
+  ).toLowerCase();
+}
+
+export function isOrderAdminNotificationEnabled(): boolean {
+  const flag = process.env.ORDER_ADMIN_NOTIFICATIONS?.trim().toLowerCase();
+  if (flag === 'false' || flag === '0' || flag === 'no') return false;
+  return isSmtpConfigured();
 }
 
 export interface ContactFormPayload {
@@ -451,6 +478,13 @@ export interface OrderConfirmationEmailPayload {
   deliveryNotes?: string;
   paymentMethod?: string;
 }
+
+export type NewOrderAdminEmailPayload = OrderConfirmationEmailPayload & {
+  customerPhone?: string;
+  dbOrderId?: string;
+  mnpConsignmentNumber?: string;
+  mnpBookingError?: string;
+};
 
 function formatMoneyPkr(amount: number): string {
   return `PKR ${Number(amount || 0).toLocaleString('en-PK')}`;
@@ -631,7 +665,7 @@ export async function sendOrderConfirmationEmail(
 
     <p style="margin:0;color:#555555;font-size:14px;line-height:1.7;">
       Questions? Call <strong>0333-1166925</strong> or email
-      <a href="mailto:${getContactInboxEmail()}" style="color:#0F4C69;">${getContactInboxEmail()}</a>.
+      <a href="mailto:${getPublicDisplayEmail()}" style="color:#0F4C69;">${getPublicDisplayEmail()}</a>.
     </p>
   `;
 
@@ -663,6 +697,147 @@ export async function sendOrderConfirmationEmail(
       if (attempt === 2) {
         console.error('[sendOrderConfirmationEmail] failed', {
           to,
+          orderNumber: payload.orderNumber,
+          error: message,
+        });
+        return { ok: false, error: message };
+      }
+    }
+  }
+
+  return { ok: false, error: 'Unknown SMTP error' };
+}
+
+/** Alert store staff when a paid order is placed. No-op if SMTP or notifications are disabled. */
+export async function sendNewOrderAdminNotificationEmail(
+  payload: NewOrderAdminEmailPayload,
+): Promise<EmailSendResult> {
+  if (!isOrderAdminNotificationEnabled()) {
+    return { ok: false, error: 'Order admin notifications are disabled or SMTP is not configured.' };
+  }
+
+  const inbox = getOrderNotificationInboxEmail();
+  if (!inbox) {
+    return { ok: false, error: 'Order notification inbox is not configured.' };
+  }
+
+  const siteUrl =
+    process.env.NEXT_PUBLIC_APP_URL ??
+    process.env.NEXT_PUBLIC_BASE_URL ??
+    'https://ambassador.pk';
+  const adminOrdersUrl = `${siteUrl.replace(/\/+$/, '')}/orders-management?orderNumber=${encodeURIComponent(payload.orderNumber)}`;
+
+  const attemptSend = async (): Promise<{ messageId: string }> => {
+    const transporter = getTransporter();
+    const fromName = process.env.SMTP_FROM_NAME ?? 'Ambassador Commercial Kitchen Equipment';
+    const fromEmail = process.env.SMTP_USER!.trim();
+
+    const orderSafe = escapeHtmlForEmail(payload.orderNumber);
+    const nameSafe = escapeHtmlForEmail(payload.customerName.trim() || 'Customer');
+    const emailSafe = escapeHtmlForEmail(payload.customerEmail.trim() || '—');
+    const phoneSafe = escapeHtmlForEmail(payload.customerPhone?.trim() || '—');
+    const paymentSafe = escapeHtmlForEmail(payload.paymentMethod?.trim() || 'Online');
+    const mnpCn = payload.mnpConsignmentNumber?.trim();
+    const mnpLine = mnpCn
+      ? `<p style="margin:8px 0 0;font-size:14px;color:#166534;"><strong>M&amp;P booked:</strong> ${escapeHtmlForEmail(mnpCn)}</p>`
+      : payload.mnpBookingError?.trim()
+        ? `<p style="margin:8px 0 0;font-size:14px;color:#b45309;"><strong>M&amp;P auto-book:</strong> ${escapeHtmlForEmail(payload.mnpBookingError)} — book manually in the portal if needed.</p>`
+        : `<p style="margin:8px 0 0;font-size:14px;color:#555;">M&amp;P: pending auto-book or manual link in admin.</p>`;
+
+    const itemLines = payload.items
+      .map(
+        (item) =>
+          `• ${item.productName} × ${item.quantity} — ${formatMoneyPkr(item.total)}`,
+      )
+      .join('\n');
+
+    const itemRows = payload.items
+      .map(
+        (item) => `
+      <tr>
+        <td style="padding:8px;border-bottom:1px solid #eee;">${escapeHtmlForEmail(item.productName)}</td>
+        <td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${item.quantity}</td>
+        <td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${formatMoneyPkr(item.total)}</td>
+      </tr>`,
+      )
+      .join('');
+
+    const body = `
+    <h2 style="margin:0 0 8px;color:#1a1a1a;font-size:22px;font-weight:700;">New order received</h2>
+    <p style="margin:0 0 20px;color:#555;font-size:15px;line-height:1.7;">
+      A customer completed checkout. Payment is <strong>paid</strong>. Please process the order and arrange M&amp;P shipment if not already booked.
+    </p>
+
+    <div style="background:#f0f7fa;border-left:4px solid #0F4C69;border-radius:8px;padding:16px 20px;margin:0 0 20px;">
+      <p style="margin:0 0 4px;font-size:14px;"><strong>Order:</strong> ${orderSafe}</p>
+      <p style="margin:0 0 4px;font-size:14px;"><strong>Total:</strong> ${formatMoneyPkr(payload.totalAmount)}</p>
+      <p style="margin:0 0 4px;font-size:14px;"><strong>Payment:</strong> ${paymentSafe}</p>
+      <p style="margin:0;font-size:14px;"><strong>Date:</strong> ${formatOrderEmailDate(payload.paidAt)}</p>
+      ${mnpLine}
+    </div>
+
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin:0 0 16px;">
+      <thead><tr style="background:#f9fafb;">
+        <th style="padding:8px;text-align:left;">Product</th>
+        <th style="padding:8px;text-align:center;">Qty</th>
+        <th style="padding:8px;text-align:right;">Line total</th>
+      </tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+
+    <p style="margin:0 0 8px;font-size:14px;"><strong>Customer:</strong> ${nameSafe}</p>
+    <p style="margin:0 0 8px;font-size:14px;"><strong>Email:</strong> <a href="mailto:${emailSafe}">${emailSafe}</a></p>
+    <p style="margin:0 0 20px;font-size:14px;"><strong>Phone:</strong> ${phoneSafe}</p>
+
+    <div style="margin:24px 0;text-align:center;">
+      <a href="${adminOrdersUrl}" style="display:inline-block;background:#0F4C69;color:#fff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;">
+        Open in admin
+      </a>
+    </div>
+  `;
+
+    const subject = `New order ${payload.orderNumber} — ${formatMoneyPkr(payload.totalAmount)}`;
+    const text = [
+      'New paid order on Ambassador website',
+      '',
+      `Order: ${payload.orderNumber}`,
+      `Total: ${formatMoneyPkr(payload.totalAmount)}`,
+      `Customer: ${payload.customerName}`,
+      `Email: ${payload.customerEmail}`,
+      `Phone: ${payload.customerPhone ?? '—'}`,
+      '',
+      'Items:',
+      itemLines,
+      '',
+      mnpCn ? `M&P CN: ${mnpCn}` : payload.mnpBookingError ? `M&P note: ${payload.mnpBookingError}` : '',
+      '',
+      `Admin: ${adminOrdersUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const info = await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: inbox,
+      replyTo: payload.customerEmail?.trim() || fromEmail,
+      subject,
+      text,
+      html: baseTemplate('New Order', body),
+    });
+
+    return { messageId: info.messageId };
+  };
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const result = await attemptSend();
+      return { ok: true, messageId: result.messageId };
+    } catch (err) {
+      resetTransporter();
+      const message = err instanceof Error ? err.message : String(err);
+      if (attempt === 2) {
+        console.error('[sendNewOrderAdminNotificationEmail] failed', {
+          inbox,
           orderNumber: payload.orderNumber,
           error: message,
         });

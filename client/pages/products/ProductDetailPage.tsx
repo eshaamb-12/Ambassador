@@ -416,7 +416,7 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
     <button
       type="button"
       onClick={() => router.back()}
-      className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-md transition-shadow hover:shadow-lg"
+      className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700"
     >
       <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -510,6 +510,8 @@ const ProductDetailPage = ({ productId, initialProduct, initialReviews }: Produc
               productName={product.name}
               images={galleryImages}
               videos={galleryVideos}
+              productModel={displayProductModel}
+              categoryTitle={primaryCat?.title}
             />
           </div>
 

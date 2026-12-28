@@ -524,6 +524,8 @@ const ProductsPage = ({
   const filtersReadyFromUrl = useRef(false);
   const suppressPageReset = useRef(false);
   const preferAllCategories = useRef(false);
+  /** Until the URL catches up, do not overwrite a sidebar category click from slug hydration. */
+  const userCategoryIntentRef = useRef<string | null>(null);
   const categoryListScrollRef = useRef<HTMLDivElement>(null);
   const categoryOptionRefs = useRef<Map<string, HTMLLabelElement>>(new Map());
 
@@ -646,6 +648,7 @@ const ProductsPage = ({
 
   const handleSelectCategory = useCallback((value: string) => {
     preferAllCategories.current = value === ALL;
+    userCategoryIntentRef.current = value;
     setSelectedCategory(value);
     setSearchTerm('');
     filtersReadyFromUrl.current = true;
@@ -725,12 +728,11 @@ const ProductsPage = ({
   // ── Write filters to the URL (path + query, replaceState — no history entry) ──
   const syncURL = useCallback(
     (overrides: Record<string, string> = {}) => {
-      if (loading) return;
       setLoading(true);
       setLoadError(null);
       router.replace(buildListingPath(overrides), { scroll: false });
     },
-    [buildListingPath, loading, router]
+    [buildListingPath, router],
   );
 
   // Sync URL whenever any filter changes (internal — uses router.replace so no history entry)
@@ -759,9 +761,16 @@ const ProductsPage = ({
     setSearchTerm('');
 
     if (slugPath && categoryMeta.length > 0) {
+      const urlCategoryTitle = categoryTitleForSlug ?? ALL;
+      const pendingIntent = userCategoryIntentRef.current;
+      if (pendingIntent && pendingIntent !== urlCategoryTitle) {
+        filtersReadyFromUrl.current = true;
+        return;
+      }
+      userCategoryIntentRef.current = null;
       preferAllCategories.current = false;
       suppressPageReset.current = true;
-      setSelectedCategory(categoryTitleForSlug ?? ALL);
+      setSelectedCategory(urlCategoryTitle);
       setCurrentPage(pageFromSearchParams(searchParams));
       filtersReadyFromUrl.current = true;
       return;
@@ -795,11 +804,11 @@ const ProductsPage = ({
 
   // Fetch products from server whenever any filter or page changes
   useEffect(() => {
-    let cancelled = false;
+    const abort = new AbortController();
 
     if (skipInitialListingFetch.current) {
       skipInitialListingFetch.current = false;
-      return;
+      return () => abort.abort();
     }
 
     (async () => {
@@ -822,7 +831,6 @@ const ProductsPage = ({
           params.set('seed', String(shuffleSeed));
         }
 
-        // Merge brand checkboxes + availability into a single brands param
         const activeBrands = new Set(BRAND_FILTERS.filter(({ key }) => brands[key]).map(({ apiSlug }) => apiSlug));
         if (availability.readyToShip) activeBrands.add('imported');
         if (availability.customOrder) activeBrands.add('ambassador');
@@ -832,25 +840,32 @@ const ProductsPage = ({
         if (activeFeats.length)             params.set('features', activeFeats.join(','));
         if (isUsedCatalog)                  params.set('used', '1');
 
-        const res  = await fetch(`/api/products?${params.toString()}`);
+        const res = await fetch(`/api/products?${params.toString()}`, {
+          cache: 'no-store',
+          signal: abort.signal,
+        });
         const json = await res.json();
         if (!json?.success || !Array.isArray(json.data)) throw new Error(json?.message || 'Failed to load products.');
-        if (cancelled) return;
+        if (abort.signal.aborted) return;
 
         const mapped = (json.data as ApiProductRow[]).map(mapApiToProduct);
         setProducts(mapped);
         setTotal(json.total ?? mapped.length);
         setTotalPages(json.totalPages ?? 1);
-      } catch (e) {
-        if (!cancelled) {
-          setLoadError(e instanceof Error ? e.message : 'Failed to load products.');
-          setProducts([]);
+        const intent = userCategoryIntentRef.current;
+        if (intent && intent === activeCategory) {
+          userCategoryIntentRef.current = null;
         }
+      } catch (e) {
+        if (abort.signal.aborted) return;
+        setLoadError(e instanceof Error ? e.message : 'Failed to load products.');
+        setProducts([]);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!abort.signal.aborted) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
+
+    return () => abort.abort();
   }, [currentPage, searchTerm, activeCategory, priceRange, sortBy, brands, features, availability, shuffleSeed, isUsedCatalog]);
 
   // Reset to page 1 when a filter changes — not on mount or URL/path hydration (?page=2 on category URLs)
@@ -910,6 +925,7 @@ const ProductsPage = ({
 
   const clearFilters = () => {
     preferAllCategories.current = true;
+    userCategoryIntentRef.current = ALL;
     filtersReadyFromUrl.current = true;
     setSelectedCategory(ALL);
     setPriceRange({ min: 0, max: 0 });

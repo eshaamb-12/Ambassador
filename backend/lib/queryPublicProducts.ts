@@ -6,10 +6,11 @@ import { resolveProductImages } from '@/utils/productMedia.util';
 import { sortPopulatedCategories } from '@/lib/storefrontCategories';
 import { MAIN_CATALOG_FILTER, USED_EQUIPMENT_FILTER } from '@/backend/lib/productTypeFilters';
 import { resolveCategoryWisePageIds } from '@/backend/lib/categoryWiseListingSort';
+import { resolveProductModelCode } from '@/lib/productModel.util';
 import {
-  resolveProductModelCode,
-  specificationModelSearchClauses,
-} from '@/lib/productModel.util';
+  buildPublicProductTextSearchFilter,
+  categoryTitleSearchRegex,
+} from '@/lib/publicProductSearch.util';
 import { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/lib/productListing.constants';
 import type { PublicListingProduct } from '@/lib/productListing.types';
 
@@ -187,25 +188,27 @@ export async function queryPublicProducts(input: PublicProductsQuery): Promise<P
   }
 
   if (search) {
-    const escaped = escapeRegex(search);
-    const regex = { $regex: escaped, $options: 'i' as const };
-    const textMatches = [
-      { name: regex },
-      { productModel: regex },
-      ...specificationModelSearchClauses(regex),
-    ];
+    const textFilter = buildPublicProductTextSearchFilter(search);
+    const categoryRegex = categoryTitleSearchRegex(search);
 
-    const matchingCats = await Category.find({
-      title: regex,
-      $nor: [{ status: { $regex: /^inactive$/i } }],
-    })
-      .select('_id')
-      .lean();
+    const matchingCats =
+      categoryRegex &&
+      (await Category.find({
+        title: categoryRegex,
+        $nor: [{ status: { $regex: /^inactive$/i } }],
+      })
+        .select('_id')
+        .lean());
 
-    if (matchingCats.length > 0) {
-      filter.$or = [...textMatches, { categories: { $in: matchingCats.map((c) => c._id) } }];
-    } else {
-      filter.$or = textMatches;
+    if (textFilter && matchingCats && matchingCats.length > 0) {
+      filter.$or = [
+        textFilter,
+        { categories: { $in: matchingCats.map((c) => c._id) } },
+      ];
+    } else if (textFilter) {
+      Object.assign(filter, textFilter);
+    } else if (matchingCats && matchingCats.length > 0) {
+      filter.categories = { $in: matchingCats.map((c) => c._id) };
     }
   }
 

@@ -102,6 +102,7 @@ export default async function ProductsSegmentPage({ params, searchParams }: Prop
 
     return (
       <ProductsPage
+        key={`listing-${category.slug}`}
         categorySlugFromPath={category.slug}
         initialCategories={categories}
         initialListing={{

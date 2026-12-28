@@ -43,6 +43,7 @@ export default async function ProductsListingPage({ searchParams }: Props) {
 
   return (
     <ProductsPage
+      key="listing-all"
       initialCategories={categories}
       initialListing={{
         rows: listing.data,

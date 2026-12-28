@@ -3,8 +3,9 @@ import connectDB from '@/backend/config/db';
 import { PUBLIC_PRODUCTS_PAGE_LIMIT } from '@/backend/lib/queryPublicProducts';
 import { getPublicProductsCached } from '@/lib/server/cachedPublicProducts';
 
+/** SSR/CDN may cache briefly; browsers must revalidate (client uses cache: no-store). */
 const LISTING_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=60, s-maxage=120, stale-while-revalidate=300',
+  'Cache-Control': 'private, no-cache, no-store, must-revalidate',
 } as const;
 
 /** GET /api/products?page=1&limit=12&search=...&category=... */

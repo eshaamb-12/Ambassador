@@ -48,6 +48,7 @@ export default async function UsedEquipmentListingPage({ searchParams }: Props) 
 
   return (
     <ProductsPage
+      key="used-listing-all"
       catalog="used"
       initialCategories={categories}
       initialListing={{

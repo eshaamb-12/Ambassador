@@ -75,6 +75,7 @@ export default async function UsedEquipmentSegmentPage({ params, searchParams }:
 
     return (
       <ProductsPage
+        key={`used-listing-${category.slug}`}
         catalog="used"
         categorySlugFromPath={category.slug}
         initialCategories={categories}

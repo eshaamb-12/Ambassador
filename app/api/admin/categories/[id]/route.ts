@@ -8,6 +8,8 @@ import Review from '@/backend/models/Review.model';
 import { migrateLegacySubcategoryParents } from '@/backend/lib/migrateSubCategoryParents';
 import { destroyProductMedia } from '@/backend/lib/destroyProductMedia';
 import { requireAdmin, requireFullAdmin, rejectManagerStatusChange } from '@/backend/lib/adminAuth';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import { productsCategoryPath, usedEquipmentCategoryPath } from '@/lib/siteRoutes';
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -69,6 +71,16 @@ export async function PATCH(
 
     if (category.status === 'inactive') {
       await Product.updateMany({ categories: category._id }, { $set: { status: 'inactive' } });
+    }
+
+    const slug = String(category.slug ?? '').trim().toLowerCase();
+    revalidateTag('storefront-products', { expire: 0 });
+    revalidateTag('storefront-categories', { expire: 0 });
+    revalidatePath('/products');
+    revalidatePath('/used-equipment');
+    if (slug) {
+      revalidatePath(productsCategoryPath(slug));
+      revalidatePath(usedEquipmentCategoryPath(slug));
     }
 
     return NextResponse.json(

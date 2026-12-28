@@ -202,8 +202,7 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
       if (filterStatus !== 'all') params.set('status', filterStatus);
       if (filterStock  !== 'all') params.set('stock', filterStock);
       if (filterBrand  !== 'all') params.set('brand', filterBrand);
-      // While searching, look across all categories (category filter still shown in UI).
-      if (filterCat !== 'all' && activeSearch.length < 2) params.set('category', filterCat);
+      if (filterCat !== 'all') params.set('category', filterCat);
 
       const res  = await fetch(`/api/admin/products?${params.toString()}`, { credentials: 'include' });
       const data = await res.json();
@@ -530,8 +529,8 @@ const AdminProductsPage = ({ catalog = 'main' }: { catalog?: AdminProductCatalog
             </select>
           </div>
           {searchTerm.trim().length >= 2 && filterCat !== 'all' && (
-            <p className="text-xs text-[#0F4C69]">
-              Search looks in all categories while you type. Clear the search box to use the category filter again.
+            <p className="text-xs text-gray-500">
+              Search is limited to the selected category. Choose All Categories to search the full catalogue.
             </p>
           )}
           {canReorderProducts && (

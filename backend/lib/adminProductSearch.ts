@@ -80,7 +80,7 @@ export function buildAdminProductListFilter(options: {
   categoryId?: string;
   categoryIdsParam?: string;
   brand?: string;
-  /** When true, category filters are ignored (text search spans all categories). */
+  /** @deprecated Category filter is always applied when categoryId/categoryIdsParam are set. */
   ignoreCategory?: boolean;
 }): Record<string, unknown> {
   const clauses: Record<string, unknown>[] = [];

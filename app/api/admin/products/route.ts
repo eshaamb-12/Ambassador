@@ -68,7 +68,6 @@ export async function GET(req: NextRequest) {
       categoryId,
       categoryIdsParam,
       brand,
-      ignoreCategory: searchActive,
     });
 
     const baseFilterWithoutSearch = buildAdminProductListFilter({
@@ -78,7 +77,6 @@ export async function GET(req: NextRequest) {
       categoryId,
       categoryIdsParam,
       brand,
-      ignoreCategory: searchActive,
     });
 
     type AdminProductRow = { _id: unknown; name?: string; slug?: string; [key: string]: unknown };

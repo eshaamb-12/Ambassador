@@ -139,21 +139,6 @@ function formatBrandLabels(slugs: string[]): string {
   return [...ordered, ...unknown].join(' · ');
 }
 
-type ProductFeatureFilterKey =
-  | 'freeShipping'
-  | 'onSale'
-  | 'newArrival'
-  | 'bestSeller'
-  | 'customization';
-
-const FEATURE_FILTERS: { key: ProductFeatureFilterKey; label: string; apiFlag: string }[] = [
-  { key: 'freeShipping', label: 'Free Shipping', apiFlag: 'free_shipping' },
-  { key: 'onSale', label: 'On Sale', apiFlag: 'on_sale' },
-  { key: 'newArrival', label: 'New Arrival', apiFlag: 'new_arrival' },
-  { key: 'bestSeller', label: 'Best Seller', apiFlag: 'best_seller' },
-  { key: 'customization', label: 'Customization', apiFlag: 'customization' },
-];
-
 const ALL = 'All Categories';
 
 const SORT_MAP: Record<string, string> = {
@@ -173,21 +158,8 @@ const API_SORT_TO_UI: Record<string, string> = {
 };
 
 function filtersFromSearchParams(sp: URLSearchParams) {
-  const f = (sp.get('features') || '').split(',').filter(Boolean);
-  const b = (sp.get('brands') || '').split(',').filter(Boolean);
   const sortRaw = sp.get('sort');
   return {
-    features: {
-      freeShipping: f.includes('free_shipping'),
-      onSale: f.includes('on_sale'),
-      newArrival: f.includes('new_arrival'),
-      bestSeller: f.includes('best_seller'),
-      customization: f.includes('customization'),
-    } satisfies Record<ProductFeatureFilterKey, boolean>,
-    brands: {
-      ambassador: b.includes('ambassador'),
-      imported: b.includes('imported'),
-    } satisfies Record<BrandFilterKey, boolean>,
     priceRange: {
       min: Math.max(0, parseInt(sp.get('minPrice') || '0', 10) || 0),
       max: Math.max(0, parseInt(sp.get('maxPrice') || '0', 10) || 0),
@@ -314,10 +286,6 @@ type ProductsFilterSidebarProps = {
   categoryListScrollRef: RefObject<HTMLDivElement | null>;
   categoryOptionRefs: MutableRefObject<Map<string, HTMLLabelElement>>;
   onSelectCategory: (value: string) => void;
-  features: Record<ProductFeatureFilterKey, boolean>;
-  onFeatureChange: (feature: ProductFeatureFilterKey, checked: boolean) => void;
-  brands: Record<BrandFilterKey, boolean>;
-  onBrandChange: (key: BrandFilterKey, checked: boolean) => void;
   availability: { readyToShip: boolean; customOrder: boolean };
   onAvailabilityChange: (key: string, checked: boolean) => void;
   priceRange: { min: number; max: number };
@@ -333,10 +301,6 @@ function ProductsFilterSidebar({
   categoryListScrollRef,
   categoryOptionRefs,
   onSelectCategory,
-  features,
-  onFeatureChange,
-  brands,
-  onBrandChange,
   availability,
   onAvailabilityChange,
   priceRange,
@@ -362,7 +326,10 @@ function ProductsFilterSidebar({
 
       <div className="mb-4 border-b border-gray-200 pb-4">
         <h3 className="mb-3 text-sm font-bold text-gray-900">Category</h3>
-        <div ref={categoryListScrollRef} className="max-h-48 space-y-2 overflow-y-auto pr-1 sm:max-h-56 lg:max-h-64">
+        <div
+          ref={categoryListScrollRef}
+          className="max-h-72 space-y-2 overflow-y-auto pr-1 sm:max-h-80 lg:max-h-[min(32rem,58vh)]"
+        >
           {categories.map((category) => (
             <label
               key={category}
@@ -370,7 +337,7 @@ function ProductsFilterSidebar({
                 if (node) categoryOptionRefs.current.set(category, node);
                 else categoryOptionRefs.current.delete(category);
               }}
-              className="flex cursor-pointer items-center gap-2 py-0.5"
+              className="flex cursor-pointer items-start gap-2 py-0.5"
             >
               <input
                 type="radio"
@@ -378,43 +345,9 @@ function ProductsFilterSidebar({
                 value={category}
                 checked={activeCategory === category}
                 onChange={(e) => onSelectCategory(e.target.value)}
-                className="accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
+                className="mt-0.5 shrink-0 accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
               />
-              <span className="text-sm text-gray-700">{category}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-4 border-b border-gray-200 pb-4">
-        <h3 className="mb-3 text-sm font-bold text-gray-900">Features</h3>
-        <div className="space-y-2">
-          {FEATURE_FILTERS.map(({ key, label }) => (
-            <label key={key} className="flex cursor-pointer items-center gap-2 py-0.5">
-              <input
-                type="checkbox"
-                checked={features[key]}
-                onChange={(e) => onFeatureChange(key, e.target.checked)}
-                className="accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
-              />
-              <span className="text-sm text-gray-700">{label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-4 border-b border-gray-200 pb-4">
-        <h3 className="mb-3 text-sm font-bold text-gray-900">Brand</h3>
-        <div className="space-y-2">
-          {BRAND_FILTERS.map(({ key, label }) => (
-            <label key={key} className="flex cursor-pointer items-center gap-2 py-0.5">
-              <input
-                type="checkbox"
-                checked={brands[key]}
-                onChange={(e) => onBrandChange(key, e.target.checked)}
-                className="accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
-              />
-              <span className="text-sm text-gray-700">{label}</span>
+              <span className="min-w-0 text-sm leading-snug text-gray-700">{category}</span>
             </label>
           ))}
         </div>
@@ -423,23 +356,23 @@ function ProductsFilterSidebar({
       <div className="mb-4 border-b border-gray-200 pb-4">
         <h3 className="mb-3 text-sm font-bold text-gray-900">Availability</h3>
         <div className="space-y-2">
-          <label className="flex cursor-pointer items-center gap-2 py-0.5">
+          <label className="flex cursor-pointer items-start gap-2 py-0.5">
             <input
               type="checkbox"
               checked={availability.readyToShip}
               onChange={(e) => onAvailabilityChange('readyToShip', e.target.checked)}
-              className="accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
+              className="mt-0.5 shrink-0 accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
             />
-            <span className="text-sm text-gray-700">Ready to Ship</span>
+            <span className="min-w-0 text-sm leading-snug text-gray-700">Ready to Ship</span>
           </label>
-          <label className="flex cursor-pointer items-center gap-2 py-0.5">
+          <label className="flex cursor-pointer items-start gap-2 py-0.5">
             <input
               type="checkbox"
               checked={availability.customOrder}
               onChange={(e) => onAvailabilityChange('customOrder', e.target.checked)}
-              className="accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
+              className="mt-0.5 shrink-0 accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
             />
-            <span className="text-sm text-gray-700">Custom Order</span>
+            <span className="min-w-0 text-sm leading-snug text-gray-700">Custom Order</span>
           </label>
         </div>
       </div>
@@ -488,6 +421,24 @@ function ProductsFilterSidebar({
 function pageFromSearchParams(sp: URLSearchParams): number {
   const n = parseInt(sp.get('page') || '1', 10);
   return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+/** Compare listing URLs regardless of query param order. */
+function normalizeListingUrl(pathAndQuery: string): string {
+  const qIdx = pathAndQuery.indexOf('?');
+  if (qIdx === -1) return pathAndQuery;
+  const path = pathAndQuery.slice(0, qIdx);
+  const params = new URLSearchParams(pathAndQuery.slice(qIdx + 1));
+  const sorted = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const normalized = new URLSearchParams();
+  for (const [k, v] of sorted) normalized.append(k, v);
+  const qs = normalized.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+function currentListingUrl(pathname: string, searchParams: URLSearchParams): string {
+  const qs = searchParams.toString();
+  return normalizeListingUrl(qs ? `${pathname}?${qs}` : pathname);
 }
 
 export type StorefrontProductCatalog = 'new' | 'used';
@@ -563,12 +514,6 @@ const ProductsPage = ({
   const [sortBy,      setSortBy]      = useState(() => filtersFromSearchParams(searchParams).sortBy);
   const [currentPage, setCurrentPage] = useState(() => Math.max(1, parseInt(searchParams.get('page') || '1', 10)));
   const [priceRange,  setPriceRange]  = useState(() => filtersFromSearchParams(searchParams).priceRange);
-  const [features, setFeatures] = useState<Record<ProductFeatureFilterKey, boolean>>(
-    () => filtersFromSearchParams(searchParams).features,
-  );
-  const [brands, setBrands] = useState<Record<BrandFilterKey, boolean>>(
-    () => filtersFromSearchParams(searchParams).brands,
-  );
   const [availability, setAvailability] = useState(() => ({
     readyToShip: false,
     customOrder: false,
@@ -615,18 +560,12 @@ const ProductsPage = ({
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (activeCategory !== ALL) count += 1;
-    if (Object.values(features).some(Boolean)) {
-      count += Object.values(features).filter(Boolean).length;
-    }
-    if (Object.values(brands).some(Boolean)) {
-      count += Object.values(brands).filter(Boolean).length;
-    }
     if (availability.readyToShip || availability.customOrder) {
       count += Number(availability.readyToShip) + Number(availability.customOrder);
     }
     if (priceRange.min > 0 || priceRange.max > 0) count += 1;
     return count;
-  }, [activeCategory, features, brands, availability, priceRange]);
+  }, [activeCategory, availability, priceRange]);
 
   useEffect(() => {
     if (!mobileFiltersOpen) return;
@@ -663,27 +602,17 @@ const ProductsPage = ({
       const page = overrides.page ?? String(currentPage);
       const minP = overrides.minPrice ?? String(priceRange.min);
       const maxP = overrides.maxPrice ?? String(priceRange.max);
-      const feat =
-        overrides.features ??
-        FEATURE_FILTERS.filter(({ key }) => features[key as ProductFeatureFilterKey])
-          .map(({ apiFlag }) => apiFlag)
-          .join(',');
-      const br =
-        overrides.brands ??
-        (() => {
-          const set = new Set(
-            BRAND_FILTERS.filter(({ key }) => brands[key as BrandFilterKey]).map(({ apiSlug }) => apiSlug)
-          );
-          if (availability.readyToShip) set.add('imported');
-          if (availability.customOrder) set.add('ambassador');
-          return [...set].join(',');
-        })();
+      const br = (() => {
+        const set = new Set<string>();
+        if (availability.readyToShip) set.add('imported');
+        if (availability.customOrder) set.add('ambassador');
+        return [...set].join(',');
+      })();
 
       if (sort !== 'random') p.set('sort', sort);
       if (page !== '1') p.set('page', page);
       if (Number(minP) > 0) p.set('minPrice', minP);
       if (Number(maxP) > 0) p.set('maxPrice', maxP);
-      if (feat) p.set('features', feat);
       if (br) p.set('brands', br);
 
       const qs = p.toString();
@@ -714,8 +643,6 @@ const ProductsPage = ({
       sortBy,
       currentPage,
       priceRange,
-      features,
-      brands,
       availability,
       categoryMeta,
       slugPath,
@@ -728,11 +655,13 @@ const ProductsPage = ({
   // ── Write filters to the URL (path + query, replaceState — no history entry) ──
   const syncURL = useCallback(
     (overrides: Record<string, string> = {}) => {
-      setLoading(true);
+      const next = normalizeListingUrl(buildListingPath(overrides));
+      const current = currentListingUrl(pathname, searchParams);
+      if (next === current) return;
       setLoadError(null);
-      router.replace(buildListingPath(overrides), { scroll: false });
+      router.replace(next, { scroll: false });
     },
-    [buildListingPath, router],
+    [buildListingPath, router, pathname, searchParams],
   );
 
   // Sync URL whenever any filter changes (internal — uses router.replace so no history entry)
@@ -746,7 +675,7 @@ const ProductsPage = ({
     syncURL();
   },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedCategory, searchTerm, sortBy, currentPage, priceRange, features, brands, availability, categoryMeta, slugPath, categoryTitleForSlug, activeCategory]);
+    [selectedCategory, searchTerm, sortBy, currentPage, priceRange, availability, categoryMeta, slugPath, categoryTitleForSlug]);
 
   // Respond to external navigation (header search, path-based category URLs)
   useEffect(() => {
@@ -777,6 +706,10 @@ const ProductsPage = ({
     }
 
     if (!slugPath) {
+      if (userCategoryIntentRef.current) {
+        filtersReadyFromUrl.current = true;
+        return;
+      }
       suppressPageReset.current = true;
       setSelectedCategory(searchParams.get('category') ?? ALL);
       setCurrentPage(pageFromSearchParams(searchParams));
@@ -831,13 +764,10 @@ const ProductsPage = ({
           params.set('seed', String(shuffleSeed));
         }
 
-        const activeBrands = new Set(BRAND_FILTERS.filter(({ key }) => brands[key]).map(({ apiSlug }) => apiSlug));
+        const activeBrands = new Set<string>();
         if (availability.readyToShip) activeBrands.add('imported');
         if (availability.customOrder) activeBrands.add('ambassador');
-        if (activeBrands.size)              params.set('brands', [...activeBrands].join(','));
-
-        const activeFeats = FEATURE_FILTERS.filter(({ key }) => features[key]).map(({ apiFlag }) => apiFlag);
-        if (activeFeats.length)             params.set('features', activeFeats.join(','));
+        if (activeBrands.size) params.set('brands', [...activeBrands].join(','));
         if (isUsedCatalog)                  params.set('used', '1');
 
         const res = await fetch(`/api/products?${params.toString()}`, {
@@ -866,7 +796,7 @@ const ProductsPage = ({
     })();
 
     return () => abort.abort();
-  }, [currentPage, searchTerm, activeCategory, priceRange, sortBy, brands, features, availability, shuffleSeed, isUsedCatalog]);
+  }, [currentPage, searchTerm, activeCategory, priceRange, sortBy, availability, shuffleSeed, isUsedCatalog]);
 
   // Reset to page 1 when a filter changes — not on mount or URL/path hydration (?page=2 on category URLs)
   useEffect(() => {
@@ -879,17 +809,9 @@ const ProductsPage = ({
       return;
     }
     setCurrentPage(1);
-  }, [searchTerm, selectedCategory, priceRange, sortBy, brands, features, availability]);
+  }, [searchTerm, selectedCategory, priceRange, sortBy, availability]);
 
   const filteredProducts = products; // server already filtered
-
-  const handleFeatureChange = (feature: ProductFeatureFilterKey, checked: boolean) => {
-    setFeatures((prev) => ({ ...prev, [feature]: checked }));
-  };
-
-  const handleBrandChange = (key: BrandFilterKey, checked: boolean) => {
-    setBrands((prev) => ({ ...prev, [key]: checked }));
-  };
 
   const handleAvailabilityChange = (key: string, checked: boolean) => {
     setAvailability((prev) => ({ ...prev, [key]: checked }));
@@ -931,17 +853,6 @@ const ProductsPage = ({
     setPriceRange({ min: 0, max: 0 });
     setSortBy('newest');
     setSearchTerm('');
-    setFeatures({
-      freeShipping: false,
-      onSale: false,
-      newArrival: false,
-      bestSeller: false,
-      customization: false,
-    });
-    setBrands({
-      ambassador: false,
-      imported: false,
-    });
     setAvailability({
       readyToShip: false,
       customOrder: false,
@@ -954,10 +865,6 @@ const ProductsPage = ({
     categoryListScrollRef,
     categoryOptionRefs,
     onSelectCategory: handleSelectCategory,
-    features,
-    onFeatureChange: handleFeatureChange,
-    brands,
-    onBrandChange: handleBrandChange,
     availability,
     onAvailabilityChange: handleAvailabilityChange,
     priceRange,
@@ -1057,9 +964,9 @@ const ProductsPage = ({
         </div>
       </div>
 
-      <div className="container mx-auto max-w-[1600px]">
-        <div className="flex flex-col lg:flex-row">
-          <main className="order-1 min-w-0 flex-1 px-4 py-4 pb-24 lg:order-2 lg:px-6 lg:pb-4">
+      <div className="container mx-auto max-w-[1600px] px-4">
+        <div className="flex flex-col lg:flex-row lg:items-start">
+          <main className="order-1 min-w-0 flex-1 py-4 pb-24 lg:order-2 lg:pl-8 lg:pr-0 lg:pb-4">
             <h2 className="text-base font-bold text-gray-900 sm:text-lg">Results</h2>
             <p className="mt-1 text-xs text-gray-500 sm:text-sm">
               Check each product page for other buying options. Prices and availability may vary.
@@ -1155,8 +1062,8 @@ const ProductsPage = ({
             })()}
           </main>
 
-          <aside className="order-2 hidden shrink-0 lg:order-1 lg:block lg:w-60 lg:border-r lg:border-gray-200 lg:px-5 xl:w-64">
-            <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto py-4 pr-1">
+          <aside className="order-2 hidden shrink-0 lg:order-1 lg:block lg:w-64 lg:pl-0 lg:pr-4 xl:w-72">
+            <div className="sticky top-28 py-4 pl-0">
               <ProductsFilterSidebar {...filterSidebarProps} />
             </div>
           </aside>

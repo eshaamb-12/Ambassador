@@ -347,7 +347,13 @@ function ProductsFilterSidebar({
                 onChange={(e) => onSelectCategory(e.target.value)}
                 className="mt-0.5 shrink-0 accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
               />
-              <span className="min-w-0 text-sm leading-snug text-gray-700">{category}</span>
+              <span
+                className={`min-w-0 text-sm font-semibold leading-snug ${
+                  activeCategory === category ? 'text-gray-900' : 'text-gray-800'
+                }`}
+              >
+                {category}
+              </span>
             </label>
           ))}
         </div>
@@ -363,7 +369,7 @@ function ProductsFilterSidebar({
               onChange={(e) => onAvailabilityChange('readyToShip', e.target.checked)}
               className="mt-0.5 shrink-0 accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
             />
-            <span className="min-w-0 text-sm leading-snug text-gray-700">Ready to Ship</span>
+            <span className="min-w-0 text-sm font-semibold leading-snug text-gray-800">Ready to Ship</span>
           </label>
           <label className="flex cursor-pointer items-start gap-2 py-0.5">
             <input
@@ -372,7 +378,7 @@ function ProductsFilterSidebar({
               onChange={(e) => onAvailabilityChange('customOrder', e.target.checked)}
               className="mt-0.5 shrink-0 accent-[#E36630] focus:ring-2 focus:ring-[#E36630]/35"
             />
-            <span className="min-w-0 text-sm leading-snug text-gray-700">Custom Order</span>
+            <span className="min-w-0 text-sm font-semibold leading-snug text-gray-800">Custom Order</span>
           </label>
         </div>
       </div>
@@ -381,7 +387,7 @@ function ProductsFilterSidebar({
         <h3 className="mb-3 text-sm font-bold text-gray-900">Price Range</h3>
         <div className="space-y-3">
           <div>
-            <label className="text-xs text-gray-600">
+            <label className="text-xs font-semibold text-gray-800">
               Min: PKR {priceRange.min.toLocaleString()}
             </label>
             <input
@@ -397,7 +403,7 @@ function ProductsFilterSidebar({
             />
           </div>
           <div>
-            <label className="text-xs text-gray-600">
+            <label className="text-xs font-semibold text-gray-800">
               Max: PKR {priceRange.max > 0 ? priceRange.max.toLocaleString() : 'Any'}
             </label>
             <input

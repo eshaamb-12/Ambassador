@@ -21,6 +21,8 @@ import { syncUserContactFromCheckout } from '@/utils/syncUserContact.util';
 import { sendNewPaidOrderEmails } from '@/lib/sendNewPaidOrderEmails';
 import { tryAutoBookMnpShipment } from '@/lib/mnpBookOrder';
 
+import { pushOrderToErp } from '@/lib/erpSync';
+
 import type { IOrderItem } from '@/backend/models/Order.model';
 
 import mongoose from 'mongoose';
@@ -377,6 +379,10 @@ export async function POST(req: NextRequest) {
     });
 
 
+
+    // Opportunistic: latency only. Fires for every placed order regardless of
+    // payment state — the reconciliation sweep is what guarantees delivery.
+    void pushOrderToErp(order);
 
     if (paymentStatus === 'paid') {
       try {

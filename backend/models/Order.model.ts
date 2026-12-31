@@ -8,6 +8,11 @@ export interface IOrderItem {
   price: number;
   total: number;
   sku?: string;
+  /** Spare-part variant identity. Without these the variant is unrecoverable:
+   *  every variant of a part shares the same productId, and sku falls back to
+   *  the part slug because no variant has an sku of its own. */
+  variantId?: string;
+  variantName?: string;
 }
 
 export interface IOrder extends Document {
@@ -48,6 +53,14 @@ export interface IOrder extends Document {
   mnpBookedAt?: Date;
   mnpBookingError?: string;
   mnpTrackingError?: string;
+  /** ERP sync state. Defaults to 'pending' on every new order, whichever of the
+   *  three creation paths made it, so an order can never be silently missed. */
+  erpSyncStatus: 'pending' | 'synced' | 'failed';
+  /** ERPNext Sales Order name, once created. */
+  erpSalesOrder?: string;
+  erpSyncError?: string;
+  erpSyncAttempts: number;
+  erpSyncedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -61,6 +74,8 @@ const orderItemSchema = new Schema<IOrderItem>(
     price: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
     sku: { type: String },
+    variantId: { type: String },
+    variantName: { type: String },
   },
   { _id: false }
 );
@@ -126,6 +141,15 @@ const orderSchema = new Schema<IOrder>(
     mnpBookedAt: { type: Date },
     mnpBookingError: { type: String, trim: true },
     mnpTrackingError: { type: String, trim: true },
+    erpSyncStatus: {
+      type: String,
+      enum: ['pending', 'synced', 'failed'],
+      default: 'pending',
+    },
+    erpSalesOrder: { type: String, trim: true },
+    erpSyncError: { type: String, trim: true },
+    erpSyncAttempts: { type: Number, default: 0, min: 0 },
+    erpSyncedAt: { type: Date },
   },
   { timestamps: true }
 );
@@ -134,6 +158,8 @@ orderSchema.index({ customerEmail: 1 });
 orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1 });
 orderSchema.index({ createdAt: -1 });
+// Drives the ERP reconciliation sweep: unsynced orders, oldest first.
+orderSchema.index({ erpSyncStatus: 1, createdAt: 1 });
 
 if (process.env.NODE_ENV !== 'production' && mongoose.models.Order) {
   delete (mongoose.models as Record<string, unknown>).Order;

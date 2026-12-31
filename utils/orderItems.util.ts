@@ -10,6 +10,8 @@ export interface OrderItemLike {
   productImage?: string;
   productCode?: string;
   sku?: string;
+  variantId?: string;
+  variantName?: string;
   quantity?: number;
   price?: number;
   total?: number;
@@ -48,6 +50,8 @@ export function normalizeStoredOrderItem(item: unknown): IOrderItem {
     price,
     total: Number(record.total) || price * qty,
     sku: record.sku ? String(record.sku) : undefined,
+    variantId: record.variantId ? String(record.variantId) : undefined,
+    variantName: record.variantName ? String(record.variantName) : undefined,
   };
 }
 
@@ -67,6 +71,8 @@ export function finalizeOrderLineItems(items: IOrderItem[], subtotal: number): I
       price,
       total: Number(item.total) || price * quantity,
       sku: item.sku,
+      variantId: item.variantId,
+      variantName: item.variantName,
     };
   });
 }
@@ -313,6 +319,11 @@ export function toOrderItems(items: OrderItemLike[]): EnrichedOrderItem[] {
       total: Number(it.total) || price * qty,
       sku: productCode,
       productCode,
+      // Enrichment replaces productName with the catalogue name, which drops the
+      // " — 16 Watt" suffix, so the variant must survive as its own field or it
+      // is gone for good by the time ERP sees the line.
+      variantId: it.variantId,
+      variantName: it.variantName,
       category: it.category as string | undefined,
     };
   });
@@ -355,6 +366,12 @@ export function mapRawOrderItem(item: Record<string, unknown>): IOrderItem {
     price,
     total: lineTotal,
     sku: productCode,
+    // Spare-part variants are otherwise unrecoverable downstream: every variant
+    // of a part shares the same productId, and no variant carries an sku of its
+    // own so `sku` falls back to the part slug. Without these the ERP mapping
+    // cannot tell "Fan Motor 5 Watt" from "Fan Motor 25 Watt".
+    variantId: (item.variantId as string) || undefined,
+    variantName: (item.variantName as string) || undefined,
   };
 }
 

@@ -23,6 +23,7 @@ import {
   shippingLineItemsFromCart,
   ShippingQuoteError,
 } from '@/lib/shippingQuote';
+import { pushOrderToErp } from '@/lib/erpSync';
 
 export type CheckoutPaymentPayload = {
   orderId: string;
@@ -297,6 +298,10 @@ async function createPaidOrderFromSession(
       shippingAddress: session.shippingAddress,
       deliveryNotes: session.deliveryNotes,
     });
+
+    // Opportunistic: latency only. If it is missed or fails, the order stays
+    // erpSyncStatus:'pending' and the reconciliation sweep picks it up.
+    void pushOrderToErp(order);
 
     await CheckoutSession.deleteOne({ _id: session._id });
 

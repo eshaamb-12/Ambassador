@@ -1,4 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/backend/config/db';
+import ContactInquiry from '@/backend/models/ContactInquiry.model';
+import { pushInquiryToErp } from '@/lib/erpSync';
 import {
   getContactInboxEmail,
   sendContactConfirmationEmail,
@@ -24,8 +27,17 @@ const SUCCESS_MESSAGES: Record<string, string> = {
   default: 'Thank you for reaching out! Our team at info@ambassador.pk will get back to you within 24 hours.',
 };
 
-function validatePayload(body: Record<string, unknown>): { data?: ContactFormPayload; errors: Record<string, string> } {
+type ValidatedContact = {
+  data?: ContactFormPayload;
+  /** Showroom-visit details, kept separately so ERP receives them as fields.
+   *  They are also folded into `message` for the email template. */
+  visit?: { visitBranch: string; visitDate: string; visitTimeSlot: string };
+  errors: Record<string, string>;
+};
+
+function validatePayload(body: Record<string, unknown>): ValidatedContact {
   const errors: Record<string, string> = {};
+  let visit: ValidatedContact['visit'];
 
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -47,6 +59,7 @@ function validatePayload(body: Record<string, unknown>): { data?: ContactFormPay
     if (!visitTimeSlot) errors.visitTimeSlot = 'Please select a time slot.';
 
     if (visitBranch && visitDate && visitTimeSlot) {
+      visit = { visitBranch, visitDate, visitTimeSlot };
       message = [
         'Showroom visit request.',
         '',
@@ -63,6 +76,7 @@ function validatePayload(body: Record<string, unknown>): { data?: ContactFormPay
 
   return {
     data: { name, email, phone, subject, message },
+    visit,
     errors,
   };
 }
@@ -70,7 +84,7 @@ function validatePayload(body: Record<string, unknown>): { data?: ContactFormPay
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { data, errors } = validatePayload(body);
+    const { data, visit, errors } = validatePayload(body);
 
     if (!data) {
       const firstError = Object.values(errors)[0] ?? 'Please check the form and try again.';
@@ -89,6 +103,20 @@ export async function POST(req: NextRequest) {
         await sendContactConfirmationEmail(data);
       } catch (confirmErr) {
         console.warn('[contact] confirmation email failed:', confirmErr);
+      }
+
+      // Persist before pushing: the row is the retry record. Until this existed a
+      // failed send meant the inquiry was gone with no way to recover it.
+      try {
+        await connectDB();
+        const inquiry = await ContactInquiry.create({
+          ...data,
+          ...(visit ?? {}),
+          inquiryEmailSent: true,
+        });
+        await pushInquiryToErp(inquiry);
+      } catch (persistErr) {
+        console.error('[contact] could not persist/sync inquiry:', persistErr);
       }
     });
 

@@ -16,6 +16,7 @@ import { validateCardPayment } from '@/utils/paymentCard.util';
 import { getUserIdFromRequest } from '@/utils/authSession.util';
 import type { IOrderItem } from '@/backend/models/Order.model';
 import mongoose from 'mongoose';
+import { pushOrderToErp } from '@/lib/erpSync';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -186,6 +187,9 @@ export async function POST(req: NextRequest) {
       },
       deliveryNotes: orderData?.deliveryNotes ?? '',
     });
+
+    // Opportunistic: latency only. The reconciliation sweep is the guarantee.
+    void pushOrderToErp(order);
 
     try {
       await tryAutoBookMnpShipment(String(order._id));
